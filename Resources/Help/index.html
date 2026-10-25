@@ -178,6 +178,7 @@ mark { background: rgba(255,180,84,.35); color: inherit; border-radius: 3px; }
   <table>
     <tr><th>Adresse</th><th>Type</th><th>Description</th></tr>
     <tr><td><code>/record</code></td><td>int</td><td><code>1</code> démarre l'enregistrement, <code>0</code> l'arrête et finalise les films.</td></tr>
+    <tr><td><code>/start</code>, <code>/stop</code></td><td>–</td><td>Démarre l'enregistrement, ou l'arrête et finalise les films (sans argument).</td></tr>
     <tr><td><code>/record/toggle</code></td><td>–</td><td>Démarre ou arrête l'enregistrement.</td></tr>
     <tr><td><code>/source/1</code> … <code>/source/8</code></td><td>string</td><td>La source à cette place : son titre exact ou une sous-chaîne. Vide (<code>""</code>) pour retirer la place. OSCQuery expose les sources disponibles dans <code>RANGE</code>.</td></tr>
     <tr><td><code>/source</code></td><td>string</td><td>Alias de <code>/source/1</code>.</td></tr>
@@ -189,7 +190,7 @@ mark { background: rgba(255,180,84,.35); color: inherit; border-radius: 3px; }
     <tr><td><code>/sound</code></td><td>string</td><td><code>computer</code> pour le son du Mac, le titre (ou une partie) d'une source choisie pour le film assemblé, ou <code>""</code> pour aucun.</td></tr>
     <tr><td><code>/width</code>, <code>/height</code></td><td>int</td><td>Taille dans laquelle l'image assemblée est ajustée (<code>0</code> = automatique).</td></tr>
     <tr><td><code>/gap</code></td><td>int</td><td>Espacement en pixels entre les sources dans l'image assemblée (<code>0</code> à <code>1000</code>).</td></tr>
-    <tr><td><code>/folder</code>, <code>/name</code></td><td>string</td><td>Dossier d'enregistrement et nom de base de la prise.</td></tr>
+    <tr><td><code>/folder</code>, <code>/name</code>, <code>/setSaveFileName</code></td><td>string</td><td>Dossier d'enregistrement et nom de base de la prise (une extension <code>.mov</code> éventuelle est retirée).</td></tr>
     <tr><td><code>/performance</code></td><td>int</td><td><code>1</code> limite l'aperçu à 10 i/s pendant l'enregistrement ; <code>0</code> dessine chaque image. S'applique immédiatement.</td></tr>
   </table>
 

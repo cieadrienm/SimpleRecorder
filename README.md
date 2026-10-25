@@ -78,11 +78,13 @@ SimpleRecorder listens for OSC on UDP port **9230** and describes its parameters
 | `/source/1` … `/source/8` | string | read, write | The source in that place: its title as in the window, or part of it. Empty for none: the sources after it move up. OSCQuery lists the sources available as its `RANGE`. |
 | `/source` | string | read, write | The same as `/source/1` |
 | `/record` | int | read, write | 1 starts recording, 0 stops and finishes the movies |
+| `/start` | – | write | Starts recording |
+| `/stop` | – | write | Stops recording and finishes the movies |
 | `/record/toggle` | – | write | Starts, or stops |
 | `/codec` | string | read, write | `h264`, `hevc`, `prores422`, `prores4444` |
 | `/fps` | float | read, write | 0 for every frame of the sources |
 | `/bitrate` | float | read, write | Megabits per second, 0 for automatic |
-| `/folder`, `/name` | string | read, write | An empty name is the app's name and the date |
+| `/folder`, `/name`, `/setSaveFileName` | string | read, write | An empty name is the app's name and the date; a `.mov` suffix is stripped |
 | `/output` | string | read, write | `separate`, `assembled`, `both`: what a recording writes |
 | `/layout` | string | read, write | `row`, `column`, `grid`, `focus`: how the sources are assembled |
 | `/gap` | int | read, write | Pixels between the sources in the assembled picture, up to 1000 |

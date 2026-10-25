@@ -72,6 +72,17 @@ static NSString *FileName(NSString *name)
     return safe;
 }
 
+// The base name of a take: a trailing .mov is stripped so that /setSaveFileName "take.mov" writes take.mov, not take.mov.mov
+static NSString *BaseName(NSString *name)
+{
+    NSString *safe = FileName(name);
+    if ([safe.pathExtension.lowercaseString isEqualToString:@"mov"] && safe.stringByDeletingPathExtension.length > 0)
+    {
+        return safe.stringByDeletingPathExtension;
+    }
+    return safe;
+}
+
 // The largest picture Metal can hold, on a side
 static const CGFloat kLargestSide = 16384;
 
@@ -142,7 +153,7 @@ static const CGFloat kLargestSide = 16384;
                      assembledURL:(NSURL **)assembledURL
 {
     NSFileManager *fileManager = [NSFileManager defaultManager];
-    NSString *base = FileName(name);
+    NSString *base = BaseName(name);
     BOOL assembled = output != TakeOutputSeparate;
     // The name alone is the assembled movie's when there is one
     BOOL alone = !assembled && titles.count == 1;

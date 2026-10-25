@@ -610,6 +610,34 @@ final class RecorderControllerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: controller.file))
     }
 
+    func testStartStopAndSetSaveFileName() {
+        // Without a source, /start reports why and stays idle
+        send("/start")
+        XCTAssertEqual(controller.state, "idle")
+        XCTAssertFalse(controller.error.isEmpty)
+
+        // /setSaveFileName without a string reports the problem
+        send("/setSaveFileName")
+        XCTAssertTrue(controller.error.contains("/setSaveFileName"), controller.error)
+
+        // /stop while idle is a harmless no-op
+        controller.name = ""
+        send("/stop")
+        XCTAssertEqual(controller.state, "idle")
+
+        tickOne()
+        send("/setSaveFileName", "Acte 1.mov")
+        XCTAssertEqual(controller.name, "Acte 1.mov")
+        send("/start")
+        XCTAssertEqual(controller.state, "recording")
+        XCTAssertEqual(controller.error, "")
+        XCTAssertEqual(controller.file, folder.appendingPathComponent("Acte 1.mov").path)
+        deliverFrames(for: 0.2)
+        send("/stop")
+        waitForState("idle")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Acte 1.mov").path))
+    }
+
     func testAutomaticNameIsTheAppAndTheDate() {
         tickOne()
         XCTAssertTrue(controller.start())
@@ -1966,7 +1994,14 @@ final class RecorderControllerTests: XCTestCase {
         XCTAssertEqual(info["OSC_PORT"] as? Int, 19430)
 
         let root = contents(get("/"))
-        XCTAssertEqual(Set(root.keys), ["source", "record", "codec", "width", "height", "fps", "bitrate", "folder", "name", "output", "layout", "gap", "sound", "performance", "status"])
+        XCTAssertEqual(Set(root.keys), ["source", "record", "start", "stop", "codec", "width", "height", "fps", "bitrate", "folder", "name", "setSaveFileName", "output", "layout", "gap", "sound", "performance", "status"])
+        XCTAssertEqual((root["start"] as? [String: Any])?["ACCESS"] as? Int, 2)
+        XCTAssertEqual((root["stop"] as? [String: Any])?["ACCESS"] as? Int, 2)
+        send("/setSaveFileName", "prise")
+        let saveName = get("/setSaveFileName")
+        XCTAssertEqual(saveName["TYPE"] as? String, "s")
+        XCTAssertEqual(saveName["VALUE"] as? [String], ["prise"])
+        XCTAssertEqual((get("/name")["VALUE"] as? [String]), ["prise"])
 
         let codec = try XCTUnwrap(root["codec"] as? [String: Any])
         XCTAssertEqual(codec["VALUE"] as? [String], ["hevc"])

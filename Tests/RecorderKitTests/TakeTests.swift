@@ -84,6 +84,13 @@ final class TakeTests: XCTestCase {
         }
     }
 
+    func testAMovExtensionOnTheNameIsNotDoubled() {
+        XCTAssertEqual(names("Depth.mov", ["depthMap - eMotion"]), ["Depth.mov"])
+        XCTAssertEqual(names("Depth.MOV", ["depthMap - eMotion"]), ["Depth.mov"])
+        XCTAssertEqual(names("Show.mov", ["main view", "Camera"]), ["Show — main view.mov", "Show — Camera.mov"])
+        XCTAssertEqual(names("show 2026.10.25", ["depthMap"]), ["show 2026.10.25.mov"])
+    }
+
     // MARK: Movies
 
     func testEverySourceGetsItsMovieAtItsOwnSize() throws {

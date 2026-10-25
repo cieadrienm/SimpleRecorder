@@ -3,6 +3,12 @@ Changelog
 
 The version is `VERSION` in `Scripts/bundle.sh`; each release is tagged `vX.Y` in git.
 
+0.9.2 — 2026-10-25
+------------------
+
+- OSC `/start` and `/stop` commands (write-only bangs, alongside `/record 1` and `/record 0`), and `/setSaveFileName` (read/write string alias for `/name`; any trailing `.mov` suffix on the take name is stripped rather than doubled).
+- French and English interface localization (`System`, `Français`, `English`), built-in `Check for Updates…` (`SimpleUpdater`), hardened-runtime audio capture entitlement, and `NOTARIZE=1` / `Scripts/package-release.sh` release packaging.
+
 0.9.1 — 2026-10-24
 ------------------
 

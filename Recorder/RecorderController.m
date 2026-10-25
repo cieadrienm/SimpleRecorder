@@ -1725,6 +1725,20 @@ static Layout *MonitorLayout(Layout *layout, LayoutKind kind, NSArray *sizes, NS
     };
     [parameters addObject:toggle];
 
+    RecorderParameter *start = [self parameter:@"/start" type:nil summary:@"Starts recording the sources"];
+    start.set = ^NSString *(NSArray *arguments) {
+        [weakSelf start];
+        return nil;
+    };
+    [parameters addObject:start];
+
+    RecorderParameter *stop = [self parameter:@"/stop" type:nil summary:@"Stops recording and finishes the movies"];
+    stop.set = ^NSString *(NSArray *arguments) {
+        [weakSelf stopWithCompletionHandler:nil];
+        return nil;
+    };
+    [parameters addObject:stop];
+
     RecorderParameter *codec = [self parameter:@"/codec" type:@"s" summary:@"The codec of the movies. prores4444 keeps transparency."];
     codec.range = ^{ return @[@{@"VALS": [MovieRecorderSettings codecNames]}]; };
     codec.get = ^{ return @[weakSelf.codec ?: @""]; };
@@ -1830,6 +1844,8 @@ static Layout *MonitorLayout(Layout *layout, LayoutKind kind, NSArray *sizes, NS
                           key:@"bitrate" maximum:kMaximumMegabitsPerSecond],
         [self stringParameter:@"/folder" summary:@"The folder movies are written to" key:@"folder"],
         [self stringParameter:@"/name" summary:@"The name of the recording, without extension: the assembled movie's. Empty for the app's name and the date. A source's own movie adds its source's title, unless it is the only movie."
+                          key:@"name"],
+        [self stringParameter:@"/setSaveFileName" summary:@"The name of the recording (a .mov suffix is stripped): the same as /name. Empty for the app's name and the date."
                           key:@"name"],
         [self statusParameter:@"/status/version" type:@"s" summary:@"The version of SimpleRecorder, as 0.9; dev when it is not run from its application" key:@"version"],
         [self statusParameter:@"/status/state" type:@"s" summary:@"idle, recording, or finishing while the movies are completed" key:@"state"],

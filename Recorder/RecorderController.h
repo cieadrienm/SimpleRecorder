@@ -101,7 +101,7 @@ extern NSString * const RecorderComputerSound;
 @property (nonatomic, assign) double fps;         // /fps: 0 for every frame of the source
 @property (nonatomic, assign) double bitrate;     // /bitrate: megabits per second, 0 for automatic
 @property (nonatomic, copy) NSString *folder;     // /folder
-@property (nonatomic, copy) NSString *name;       // /name: empty for the app's name and the date
+@property (nonatomic, copy) NSString *name;       // /name, /setSaveFileName: empty for the app's name and the date
 // What a take writes, and how the sources are assembled. A name which does not exist changes nothing.
 @property (nonatomic, copy) NSString *output;     // /output: one of +[Take outputNames]: "separate", "assembled", "both"
 @property (nonatomic, copy) NSString *layout;     // /layout: one of +[Layout kindNames]: "row", "column", "grid", "focus"
@@ -182,10 +182,10 @@ extern NSString * const RecorderComputerSound;
 // Starts recording the sources chosen. Returns NO, with the reason in error, if it could not. The movies of the places
 // which have sound have a sound track, and those of the NDI places whose source is away or has not been heard yet,
 // as it may bring sound when it comes: a track which receives none is not written.
-- (BOOL)start;
+- (BOOL)start;                                    // /start, /record 1
 // handler is called once the movies are finished, or at once if there is no recording
-- (void)stopWithCompletionHandler:(nullable void (^)(void))handler;
-- (void)toggle;
+- (void)stopWithCompletionHandler:(nullable void (^)(void))handler; // /stop, /record 0
+- (void)toggle;                                   // /record/toggle
 
 // Listens for OSC messages on a UDP port, and describes the parameters to OSCQuery clients over HTTP, announced by
 // Bonjour under name. Each port is the first which is free from the one given. Returns NO if either could not start.
