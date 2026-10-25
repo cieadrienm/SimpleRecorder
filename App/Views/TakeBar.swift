@@ -36,7 +36,7 @@ struct TakeBar: View {
     var body: some View {
         HStack(spacing: 14) {
             RecordButton(isRecording: model.isRecording) { model.toggleRecording() }
-                .help(model.isRecording ? "Stop recording and finish the movies (\u{2318}R)" : "Record the sources chosen (\u{2318}R)")
+                .help(model.isRecording ? L("Arrêter l’enregistrement et finaliser les films (\u{2318}R)", "Stop recording and finish the movies (\u{2318}R)") : L("Enregistrer les sources choisies (\u{2318}R)", "Record the sources chosen (\u{2318}R)"))
             Text(TimeFormat.clock(model.elapsed))
                 .font(Theme.mono(26, .medium))
                 .foregroundStyle(model.isRecording ? Theme.text : Theme.textDim)
@@ -50,7 +50,7 @@ struct TakeBar: View {
             .labelsHidden()
             .frame(width: 250)
             .disabled(model.isRecording)
-            .help("A movie for each source, one movie of the sources assembled, or both")
+            .help(L("Un film par source, un seul film des sources assemblées, ou les deux", "A movie for each source, one movie of the sources assembled, or both"))
         }
         .padding(.horizontal, 16)
         .frame(height: 56)
@@ -68,13 +68,13 @@ struct TakeBar: View {
             Label(failure, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(Theme.record).font(.system(size: 12)).lineLimit(2)
         case .finishing:
-            Text("Finishing the movies\u{2026}").font(.system(size: 12)).foregroundStyle(Theme.textDim)
+            Text(L("Finalisation des films\u{2026}", "Finishing the movies\u{2026}")).font(.system(size: 12)).foregroundStyle(Theme.textDim)
         case .progress(let frames, let dropped, let soundLost):
             HStack(spacing: 0) {
-                Text("\(frames) frames \u{00B7} \(dropped) dropped")
+                Text(L("\(frames) images \u{00B7} \(dropped) perdues", "\(frames) frames \u{00B7} \(dropped) dropped"))
                     .foregroundStyle(dropped > 0 ? Theme.accent : Theme.textDim)
                 if soundLost > 0 {
-                    Text(" \u{00B7} \(TakeCaption.soundLostText(soundLost)) of sound lost").foregroundStyle(Theme.accent)
+                    Text(L(" \u{00B7} \(TakeCaption.soundLostText(soundLost)) de son perdu", " \u{00B7} \(TakeCaption.soundLostText(soundLost)) of sound lost")).foregroundStyle(Theme.accent)
                 }
             }
             .font(Theme.mono(12))
@@ -132,6 +132,6 @@ struct RecordButton: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isRecording ? "Stop recording" : "Record")
+        .accessibilityLabel(isRecording ? L("Arrêter l’enregistrement", "Stop recording") : L("Enregistrer", "Record"))
     }
 }

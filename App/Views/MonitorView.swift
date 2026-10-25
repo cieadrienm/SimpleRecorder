@@ -39,8 +39,8 @@ struct MonitorView: View {
             if model.places.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "rectangle.on.rectangle").font(.system(size: 28)).foregroundStyle(Theme.textFaint)
-                    Text("Tick a source to record it").font(.system(size: 13)).foregroundStyle(Theme.textDim)
-                    Text("Syphon servers appear on the left as their applications start.")
+                    Text(L("Cocher une source pour l’enregistrer", "Tick a source to record it")).font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                    Text(L("Les serveurs Syphon apparaissent à gauche au démarrage de leurs applications.", "Syphon servers appear on the left as their applications start."))
                         .font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -53,17 +53,17 @@ struct MonitorView: View {
                     Spacer()
                     if model.displayIsLimited {
                         // So that a choppy picture during a take is explained
-                        Text("Display limited")
+                        Text(L("Affichage limité", "Display limited"))
                             .font(.system(size: 11)).foregroundStyle(Theme.textDim)
-                            .help("Performance mode is on: the picture is shown ten times a second while recording")
+                            .help(L("Le mode performance est actif : l’image est affichée dix fois par seconde pendant l’enregistrement", "Performance mode is on: the picture is shown ten times a second while recording"))
                     }
                     if model.pictureIsTooLarge {
-                        Label("Too large to be recorded", systemImage: "exclamationmark.triangle.fill")
+                        Label(L("Trop grande pour être enregistrée", "Too large to be recorded"), systemImage: "exclamationmark.triangle.fill")
                             .font(.system(size: 11)).foregroundStyle(Theme.accent)
                     }
                     Text(verbatim: "\(Int(model.pictureSize.width)) \u{00D7} \(Int(model.pictureSize.height))")
                         .font(Theme.mono(11)).foregroundStyle(model.pictureIsTooLarge ? Theme.accent : Theme.textDim)
-                        .help("The size of the assembled picture")
+                        .help(L("La taille de l’image assemblée", "The size of the assembled picture"))
                 }
             }
         }
@@ -99,7 +99,7 @@ struct MonitorView: View {
             Text(place.title).font(.system(size: 11)).foregroundStyle(Theme.text).lineLimit(1)
             if !place.isOnline {
                 // A source which was never seen is waited for; one which was has gone, or its picture does not move
-                Text(place.width > 0 ? "Away" : "Waiting").font(.system(size: 10)).foregroundStyle(Theme.textDim).lineLimit(1)
+                Text(place.width > 0 ? L("Absente", "Away") : L("En attente", "Waiting")).font(.system(size: 10)).foregroundStyle(Theme.textDim).lineLimit(1)
             }
         }
         .padding(.horizontal, 7).padding(.vertical, 4)

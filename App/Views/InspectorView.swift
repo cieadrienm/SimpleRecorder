@@ -40,74 +40,74 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Theme.sectionTitle("Movie")
-            row("Codec") {
+            Theme.sectionTitle(L("Film", "Movie"))
+            row(L("Codec", "Codec")) {
                 Picker("", selection: Binding(get: { model.codec }, set: { model.setCodec($0) })) {
                     ForEach(RecorderModel.codecs, id: \.name) { Text($0.title).tag($0.name) }
                 }
                 .labelsHidden()
             }
-            row("Frame rate") {
+            row(L("Cadence", "Frame rate")) {
                 Picker("", selection: Binding(get: { model.fps }, set: { model.setFPS($0) })) {
                     ForEach(rates, id: \.self) { rate in
-                        Text(rate == 0 ? "Same as source" : String(format: "%g", rate)).tag(rate)
+                        Text(rate == 0 ? L("Identique à la source", "Same as source") : String(format: "%g", rate)).tag(rate)
                     }
                 }
                 .labelsHidden()
             }
-            row("Bitrate") {
+            row(L("Débit", "Bitrate")) {
                 HStack(spacing: 6) {
-                    TextField("Automatic", value: Binding(get: { model.bitrate == 0 ? nil : model.bitrate }, set: { model.setBitrate($0 ?? 0) }),
+                    TextField(L("Automatique", "Automatic"), value: Binding(get: { model.bitrate == 0 ? nil : model.bitrate }, set: { model.setBitrate($0 ?? 0) }),
                               format: .number)
                         .textFieldStyle(.roundedBorder)
                         .disabled(!model.codecHasBitrate)
                     Text("Mbit/s").font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                 }
             }
-            row("Sound") {
+            row(L("Son", "Sound")) {
                 Picker("", selection: Binding(get: { model.sound }, set: { model.setSound($0) })) {
-                    Text("None").tag("")
-                    Text("Computer").tag(RecorderModel.computerSound)
+                    Text(L("Aucun", "None")).tag("")
+                    Text(L("Ordinateur", "Computer")).tag(RecorderModel.computerSound)
                     ForEach(model.soundChoices, id: \.self) { Text($0).tag($0) }
                     if model.soundIsMissing {
-                        Text("\(model.sound) (not selected)").tag(model.sound)
+                        Text("\(model.sound) (\(L("non sélectionnée", "not selected")))").tag(model.sound)
                     }
                 }
                 .labelsHidden()
                 .disabled(model.isRecording)
-                .help("The sound recorded: the Mac’s, or one of the sources’ for the assembled movie")
+                .help(L("Le son enregistré : celui du Mac, ou celui de l’une des sources pour le film assemblé", "The sound recorded: the Mac’s, or one of the sources’ for the assembled movie"))
             }
             if model.soundIsMissing {
                 // The picker's text is cut at this width: the hint says what its entry says
-                Text("\(model.sound) is not selected: the assembled movie has no sound.")
+                Text(L("\(model.sound) n’est pas sélectionnée : le film assemblé n’a pas de son.", "\(model.sound) is not selected: the assembled movie has no sound."))
                     .font(.system(size: 10)).foregroundStyle(Theme.textFaint)
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(model.output == "separate" ? 0.5 : 1)
             }
 
-            Theme.sectionTitle("Assembled").padding(.top, 10)
+            Theme.sectionTitle(L("Image assemblée", "Assembled")).padding(.top, 10)
             // The picture of a take does not change: these are for the next one
             Group {
-                row("Size") {
+                row(L("Taille", "Size")) {
                     Picker("", selection: Binding(get: { sizeChoice }, set: { chooseSize($0) })) {
-                        Text("Automatic").tag("auto")
+                        Text(L("Automatique", "Automatic")).tag("auto")
                         ForEach(Self.sizes, id: \.width) { Text(verbatim: "\($0.width) \u{00D7} \($0.height)").tag("\($0.width)x\($0.height)") }
-                        Text("Custom").tag("custom")
+                        Text(L("Personnalisée", "Custom")).tag("custom")
                     }
                     .labelsHidden()
                 }
                 if sizeChoice == "custom" {
                     row("") {
                         HStack(spacing: 4) {
-                            TextField("Width", value: Binding(get: { model.width }, set: { model.setSize(width: $0, height: model.height) }), format: .number.grouping(.never))
+                            TextField(L("Largeur", "Width"), value: Binding(get: { model.width }, set: { model.setSize(width: $0, height: model.height) }), format: .number.grouping(.never))
                                 .textFieldStyle(.roundedBorder)
                             Text("\u{00D7}").font(.system(size: 11)).foregroundStyle(Theme.textFaint)
-                            TextField("Height", value: Binding(get: { model.height }, set: { model.setSize(width: model.width, height: $0) }), format: .number.grouping(.never))
+                            TextField(L("Hauteur", "Height"), value: Binding(get: { model.height }, set: { model.setSize(width: model.width, height: $0) }), format: .number.grouping(.never))
                                 .textFieldStyle(.roundedBorder)
                         }
                     }
                 }
-                row("Gap") {
+                row(L("Écart", "Gap")) {
                     HStack(spacing: 6) {
                         TextField("0", value: Binding(get: { model.gap }, set: { model.setGap($0) }), format: .number.grouping(.never))
                             .textFieldStyle(.roundedBorder)
@@ -117,16 +117,16 @@ struct InspectorView: View {
             }
             .disabled(model.isRecording)
 
-            Theme.sectionTitle("Files").padding(.top, 10)
-            row("Folder") {
+            Theme.sectionTitle(L("Fichiers", "Files")).padding(.top, 10)
+            row(L("Dossier", "Folder")) {
                 Button(action: chooseFolder) {
                     Label(URL(fileURLWithPath: model.folder).lastPathComponent, systemImage: "folder")
                         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .help(model.folder)
             }
-            row("Name") {
-                TextField("Date and time", text: Binding(get: { model.name }, set: { model.setName($0) }))
+            row(L("Nom", "Name")) {
+                TextField(L("Date et heure", "Date and time"), text: Binding(get: { model.name }, set: { model.setName($0) }))
                     .textFieldStyle(.roundedBorder)
             }
             Text(namingHint)
@@ -134,12 +134,31 @@ struct InspectorView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             // Applies at once, during a take too: it is about what is shown, not what is recorded
-            Theme.sectionTitle("Display").padding(.top, 10)
-            Toggle("Performance mode", isOn: Binding(get: { model.performance }, set: { model.setPerformance($0) }))
+            Theme.sectionTitle(L("Affichage", "Display")).padding(.top, 10)
+            Toggle(L("Mode performance", "Performance mode"), isOn: Binding(get: { model.performance }, set: { model.setPerformance($0) }))
                 .font(.system(size: 11)).foregroundStyle(Theme.text)
-            Text("While recording, the picture is shown ten times a second, to leave the GPU to the movies.")
+            Text(L("Pendant l’enregistrement, l’image est affichée dix fois par seconde pour laisser le GPU aux films.", "While recording, the picture is shown ten times a second, to leave the GPU to the movies."))
                 .font(.system(size: 10)).foregroundStyle(Theme.textFaint)
                 .fixedSize(horizontal: false, vertical: true)
+            row(L("Langue", "Language")) {
+                Picker("", selection: Binding(get: { model.language }, set: { model.setLanguage($0) })) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text(lang.label).tag(lang)
+                    }
+                }
+                .labelsHidden()
+            }
+            Toggle(L("Mises à jour auto", "Auto-check updates"), isOn: Binding(
+                get: { model.updater.autoCheckOnLaunch },
+                set: { model.updater.autoCheckOnLaunch = $0 }
+            ))
+            .font(.system(size: 11)).foregroundStyle(Theme.text)
+            Button {
+                model.updater.presentUpdateSheetAndCheck()
+            } label: {
+                Label(L("Vérifier MAJ…", "Check Updates…"), systemImage: "arrow.triangle.2.circlepath")
+                    .frame(maxWidth: .infinity)
+            }
             Spacer()
         }
         .controlSize(.small)
@@ -149,9 +168,9 @@ struct InspectorView: View {
 
     private var namingHint: String {
         switch model.output {
-        case "both": return "The assembled movie has the name; each source\u{2019}s adds its title."
-        case "assembled": return "A movie is never overwritten: a number is added."
-        default: return model.movieCount > 1 ? "Each movie adds its source\u{2019}s title to the name." : "A movie is never overwritten: a number is added."
+        case "both": return L("Le film assemblé porte ce nom ; chaque source y ajoute son titre.", "The assembled movie has the name; each source\u{2019}s adds its title.")
+        case "assembled": return L("Un film n’est jamais écrasé : un numéro est ajouté.", "A movie is never overwritten: a number is added.")
+        default: return model.movieCount > 1 ? L("Chaque film ajoute le titre de sa source au nom.", "Each movie adds its source\u{2019}s title to the name.") : L("Un film n’est jamais écrasé : un numéro est ajouté.", "A movie is never overwritten: a number is added.")
         }
     }
 
@@ -193,7 +212,7 @@ struct InspectorView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Choose"
+        panel.prompt = L("Choisir", "Choose")
         panel.directoryURL = URL(fileURLWithPath: model.folder)
         if panel.runModal() == .OK, let url = panel.url {
             model.setFolder(url.path)

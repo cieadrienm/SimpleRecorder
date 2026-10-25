@@ -4,6 +4,7 @@
 #   Scripts/bundle.sh             build/SimpleRecorder.app and build/Simple Server.app
 #   INSTALL=1 Scripts/bundle.sh   also copies them to /Applications
 #   SIGN_IDENTITY="Developer ID Application: …" Scripts/bundle.sh   signs with that identity ("-" for ad hoc)
+#   NOTARIZE=1 Scripts/bundle.sh   also has Apple notarize SimpleRecorder and staples the ticket (Developer ID, notarytool profile "notary")
 #   NDI_LIBRARY=<path to libndi.dylib> Scripts/bundle.sh   puts that NDI library in the app (default: the NDI SDK's)
 #
 # SimpleRecorder is a SwiftPM executable (the SwiftUI app in App/, the core in Recorder/), put in a bundle here
@@ -22,7 +23,7 @@ PRODUCTS=".build/apple/Products/Release"
 
 APP="build/SimpleRecorder.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/fr.lproj" "$APP/Contents/Resources/en.lproj"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Stamped in the bundle's copy only: Resources/Info.plist keeps the placeholders
 sed -i '' -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" "$APP/Contents/Info.plist"
@@ -63,13 +64,20 @@ if [ -z "${SIGN_IDENTITY:-}" ]; then
     [ -n "$SIGN_IDENTITY" ] || SIGN_IDENTITY="-"
 fi
 sign() {
+    # Developer ID: hardened runtime and a secure timestamp, as notarization requires
+    case "$1" in
+        "Developer ID Application:"*) FLAGS="--timestamp --options runtime" ;;
+        *) FLAGS="--timestamp=none" ;;
+    esac
     # The library is signed before the app, which seals it
     if [ "$HAS_NDI" = "1" ]; then
-        codesign --force --timestamp=none --sign "$1" "$APP/Contents/Frameworks/libndi.dylib"
+        codesign --force $FLAGS --sign "$1" "$APP/Contents/Frameworks/libndi.dylib"
     fi
-    codesign --force --timestamp=none --sign "$1" "$APP/Contents/Frameworks/Syphon.framework/Versions/A" \
-        "$APP/Contents/MacOS/simple-recorder-mcp" "$APP" \
+    codesign --force $FLAGS --sign "$1" "$APP/Contents/Frameworks/Syphon.framework/Versions/A" \
+        "$APP/Contents/MacOS/simple-recorder-mcp" \
         "build/Simple Server.app/Contents/Frameworks/Syphon.framework/Versions/A" "build/Simple Server.app"
+    # The app itself, with its entitlement for the computer's sound (Core Audio tap) under the hardened runtime
+    codesign --force $FLAGS --entitlements Resources/SimpleRecorder.entitlements --sign "$1" "$APP"
 }
 if ! sign "$SIGN_IDENTITY" 2>build/codesign.log; then
     echo "warning: signing with '$SIGN_IDENTITY' failed ($(tail -1 build/codesign.log)); signing ad hoc instead" >&2
@@ -78,6 +86,19 @@ if ! sign "$SIGN_IDENTITY" 2>build/codesign.log; then
 fi
 codesign --verify --deep --strict "$APP"
 echo "signed: $SIGN_IDENTITY" >&2
+
+# NOTARIZE=1: Apple checks the app and the ticket is stapled to it, so Gatekeeper opens it (Simple Server, not distributed, is not) without a warning
+if [ "${NOTARIZE:-0}" = "1" ]; then
+    case "$SIGN_IDENTITY" in
+        "Developer ID Application:"*) ;;
+        *) echo "error: NOTARIZE=1 needs a Developer ID Application certificate" >&2; exit 1 ;;
+    esac
+    ditto -c -k --keepParent "$APP" "$APP.notarize.zip"
+    xcrun notarytool submit "$APP.notarize.zip" --keychain-profile "${NOTARY_PROFILE:-notary}" --wait
+    rm -f "$APP.notarize.zip"
+    xcrun stapler staple "$APP"
+    echo "notarized and stapled" >&2
+fi
 
 if [ "${INSTALL:-0}" = "1" ]; then
     for NAME in "SimpleRecorder" "Simple Server"; do

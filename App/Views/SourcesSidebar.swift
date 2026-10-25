@@ -47,10 +47,10 @@ struct SourcesSidebar: View {
                     model.move(from: from + 1, to: (destination > from ? destination - 1 : destination) + 1)
                 }
                 if model.places.isEmpty {
-                    Text("None yet").font(.system(size: 12)).foregroundStyle(Theme.textFaint)
+                    Text(L("Aucune pour l’instant", "None yet")).font(.system(size: 12)).foregroundStyle(Theme.textFaint)
                 }
             } header: {
-                Theme.sectionTitle("Sources")
+                Theme.sectionTitle(L("Sources", "Sources"))
             }
             if !model.available.isEmpty {
                 Section {
@@ -60,7 +60,7 @@ struct SourcesSidebar: View {
                         }
                     }
                 } header: {
-                    Theme.sectionTitle("Available")
+                    Theme.sectionTitle(L("Disponibles", "Available"))
                 }
             }
         }
@@ -72,8 +72,8 @@ struct SourcesSidebar: View {
     }
 
     private func detail(_ place: RecorderModel.Place) -> String {
-        guard place.isOnline else { return place.width > 0 ? "Away" : "Waiting for it" }
-        return "\(place.width) \u{00D7} \(place.height) \u{00B7} \(Int(place.fps.rounded())) fps"
+        guard place.isOnline else { return place.width > 0 ? L("Absente", "Away") : L("En attente", "Waiting for it") }
+        return "\(place.width) \u{00D7} \(place.height) \u{00B7} \(Int(place.fps.rounded())) \(L("i/s", "fps"))"
     }
 }
 
@@ -92,7 +92,7 @@ struct SourceRow: View {
             Toggle("", isOn: Binding(get: { isChosen }, set: { _ in toggle() }))
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                .accessibilityLabel(isChosen ? "Stop recording \(title)" : "Record \(title)")
+                .accessibilityLabel(isChosen ? L("Arrêter d’enregistrer \(title)", "Stop recording \(title)") : L("Enregistrer \(title)", "Record \(title)"))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 12)).foregroundStyle(isDimmed ? Theme.textDim : Theme.text).lineLimit(1)
                 Text(detail).font(Theme.mono(10)).foregroundStyle(Theme.textFaint).lineLimit(1)
@@ -101,14 +101,14 @@ struct SourceRow: View {
                 Spacer(minLength: 4)
                 if hasSound {
                     Image(systemName: "music.note").font(.system(size: 10)).foregroundStyle(Theme.textDim)
-                        .help("This source has sound")
-                        .accessibilityLabel("Has sound")
+                        .help(L("Cette source envoie du son", "This source has sound"))
+                        .accessibilityLabel(L("Contient du son", "Has sound"))
                 }
                 // Tells NDI sources from Syphon's at a glance
                 Text("NDI").font(Theme.mono(9, .medium)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 4).padding(.vertical, 1)
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.accent.opacity(0.6), lineWidth: 1))
-                    .accessibilityLabel("NDI source")
+                    .accessibilityLabel(L("Source NDI", "NDI source"))
             }
         }
         .padding(.vertical, 2)

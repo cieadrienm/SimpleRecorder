@@ -46,5 +46,13 @@ struct ContentView: View {
         }
         .background(Theme.separator)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: Binding(
+            get: { model.updater.isUpdateSheetPresented },
+            set: { model.updater.isUpdateSheetPresented = $0 }
+        )) {
+            UpdateSheetView(updater: model.updater) {
+                model.updater.isUpdateSheetPresented = false
+            }
+        }
     }
 }

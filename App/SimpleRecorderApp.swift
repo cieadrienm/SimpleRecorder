@@ -46,34 +46,72 @@ struct SimpleRecorderApp: App {
         .defaultSize(width: 1100, height: 680)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About \(Self.name)") {
-                    AboutWindowController.shared.show(model: delegate.model) {
-                        HelpWindowController.shared.show(version: delegate.model.version)
-                    }
-                }
+                AboutCommand(model: delegate.model)
+            }
+            CommandGroup(after: .appSettings) {
+                LanguageMenuCommand(model: delegate.model)
             }
             CommandGroup(replacing: .newItem) {
                 RecordCommand(model: delegate.model)
             }
             CommandGroup(replacing: .help) {
-                Button("\(Self.name) Help") {
-                    HelpWindowController.shared.show(version: delegate.model.version)
-                }
-                .keyboardShortcut("?", modifiers: .command)
-                Divider()
-                Button("Recording & Layouts") {
-                    HelpWindowController.shared.show(section: "dispositions", version: delegate.model.version)
-                }
-                Button("Sound (NDI & Computer)") {
-                    HelpWindowController.shared.show(section: "son", version: delegate.model.version)
-                }
-                Button("OSC & OSCQuery") {
-                    HelpWindowController.shared.show(section: "osc", version: delegate.model.version)
-                }
-                Button("Troubleshooting") {
-                    HelpWindowController.shared.show(section: "depannage", version: delegate.model.version)
-                }
+                HelpMenuCommands(model: delegate.model)
             }
+        }
+    }
+}
+
+struct AboutCommand: View {
+    @ObservedObject var model: RecorderModel
+
+    var body: some View {
+        Button(L("À propos de \(SimpleRecorderApp.name)", "About \(SimpleRecorderApp.name)")) {
+            AboutWindowController.shared.show(model: model) {
+                HelpWindowController.shared.show(version: model.version)
+            }
+        }
+        Button(L("Rechercher des mises à jour…", "Check for Updates…")) {
+            model.updater.presentUpdateSheetAndCheck()
+        }
+    }
+}
+
+struct LanguageMenuCommand: View {
+    @ObservedObject var model: RecorderModel
+
+    var body: some View {
+        Picker(L("Langue", "Language"), selection: Binding(get: { model.language }, set: { model.setLanguage($0) })) {
+            ForEach(AppLanguage.allCases) { lang in
+                Text(lang.label).tag(lang)
+            }
+        }
+    }
+}
+
+struct HelpMenuCommands: View {
+    @ObservedObject var model: RecorderModel
+
+    var body: some View {
+        Button(L("Aide \(SimpleRecorderApp.name)", "\(SimpleRecorderApp.name) Help")) {
+            HelpWindowController.shared.show(version: model.version)
+        }
+        .keyboardShortcut("?", modifiers: .command)
+        Divider()
+        Button(L("Enregistrement & dispositions", "Recording & Layouts")) {
+            HelpWindowController.shared.show(section: "dispositions", version: model.version)
+        }
+        Button(L("Le son (NDI & Ordinateur)", "Sound (NDI & Computer)")) {
+            HelpWindowController.shared.show(section: "son", version: model.version)
+        }
+        Button(L("OSC & OSCQuery", "OSC & OSCQuery")) {
+            HelpWindowController.shared.show(section: "osc", version: model.version)
+        }
+        Button(L("Dépannage", "Troubleshooting")) {
+            HelpWindowController.shared.show(section: "depannage", version: model.version)
+        }
+        Divider()
+        Button(L("Site web Simple Apps (adrien-m.net/software)", "Simple Apps Website (adrien-m.net/software)")) {
+            NSWorkspace.shared.open(URL(string: "https://adrien-m.net/software")!)
         }
     }
 }
@@ -83,7 +121,7 @@ struct RecordCommand: View {
     @ObservedObject var model: RecorderModel
 
     var body: some View {
-        Button(model.isRecording ? "Stop Recording" : "Start Recording") { model.toggleRecording() }
+        Button(model.isRecording ? L("Arrêter l’enregistrement", "Stop Recording") : L("Démarrer l’enregistrement", "Start Recording")) { model.toggleRecording() }
             .keyboardShortcut("r")
     }
 }
@@ -121,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let oscPort = environment["SIMPLE_OSC_PORT"].flatMap(Int.init) ?? Self.defaultOSCPort
         let queryPort = environment["SIMPLE_OSCQUERY_PORT"].flatMap(Int.init) ?? Self.defaultOSCQueryPort
         model.controller.startNetwork(withOSCPort: oscPort, queryPort: queryPort, name: SimpleRecorderApp.name)
+        model.updater.performLaunchCheckIfNeeded()
 
         // When we are asked to terminate by a signal (kill, or a script which stops a show) quit as we do from the
         // menu, so that the movies being recorded are finished

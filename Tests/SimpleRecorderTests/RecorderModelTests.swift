@@ -406,4 +406,30 @@ final class RecorderModelTests: XCTestCase {
         XCTAssertEqual(model.version, "dev")
         XCTAssertEqual(model.version, recorder.controller.version)
     }
+
+    func testLanguageDetectionAndLocalization() {
+        let previous = AppLanguage.current
+        defer { AppLanguage.set(previous, persist: false) }
+
+        let suiteName = "lang-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertEqual(AppLanguage.detect(arguments: ["SimpleRecorder", "--lang", "en"], environment: [:], defaults: defaults), .en)
+        XCTAssertEqual(AppLanguage.detect(arguments: ["SimpleRecorder", "--lang=fr"], environment: [:], defaults: defaults), .fr)
+        XCTAssertEqual(AppLanguage.detect(arguments: ["SimpleRecorder"], environment: ["SIMPLE_LANG": "en"], defaults: defaults), .en)
+
+        AppLanguage.set(.fr, defaults: defaults, persist: true)
+        XCTAssertEqual(defaults.string(forKey: AppLanguage.defaultsKey), "fr")
+        XCTAssertEqual(L("Bonjour", "Hello"), "Bonjour")
+
+        model.setLanguage(.en)
+        XCTAssertEqual(model.language, .en)
+        XCTAssertEqual(L("Bonjour", "Hello"), "Hello")
+        XCTAssertEqual(RecorderModel.outputs.map(\.title), ["Separate", "Assembled", "Both"])
+
+        model.setLanguage(.fr)
+        XCTAssertEqual(model.language, .fr)
+        XCTAssertEqual(RecorderModel.outputs.map(\.title), ["Séparés", "Assemblé", "Les deux"])
+    }
 }

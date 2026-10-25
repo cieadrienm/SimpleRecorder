@@ -39,9 +39,9 @@ struct StatusBar: View {
                 Text("OSC :\(String(model.oscPort))")
                 Text("OSCQuery :\(String(model.oscQueryPort))")
             } else {
-                Text("OSC is not available")
+                Text(L("OSC non disponible", "OSC is not available"))
             }
-            Text(model.ndiAvailable ? "NDI on" : "NDI off")
+            Text(model.ndiAvailable ? L("NDI actif", "NDI on") : L("NDI inactif", "NDI off"))
                 .foregroundStyle(Theme.textDim)
                 .help(model.ndiAvailable ? "" : model.ndiOffReason)
             Spacer()
@@ -49,8 +49,22 @@ struct StatusBar: View {
                 Text(model.failure).foregroundStyle(Theme.record).lineLimit(1)
             }
             Text(summary)
+            if case .updateAvailable(let rel) = model.updater.state {
+                Button {
+                    model.updater.isUpdateSheetPresented = true
+                } label: {
+                    Text(L("↑ MAJ v\(rel.version)", "↑ Update v\(rel.version)"))
+                        .font(Theme.mono(10, .semibold))
+                        .foregroundStyle(Theme.background)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.accent))
+                }
+                .buttonStyle(.plain)
+                .help(L("Une mise à jour est disponible", "An update is available"))
+            }
             Text(model.version == "dev" ? "dev" : "v\(model.version)")
-                .help("About SimpleRecorder")
+                .help(L("À propos de SimpleRecorder", "About SimpleRecorder"))
                 .onTapGesture {
                     AboutWindowController.shared.show(model: model) {
                         HelpWindowController.shared.show(version: model.version)
@@ -67,10 +81,11 @@ struct StatusBar: View {
     private var summary: String {
         var parts: [String] = []
         if let free = model.freeSpace {
-            parts.append("\(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free")
+            let formatted = ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
+            parts.append(L("\(formatted) libres", "\(formatted) free"))
         }
         // What the next take writes, which follows the output chosen
-        parts.append(model.movieCount == 1 ? "1 movie" : "\(model.movieCount) movies")
+        parts.append(model.movieCount == 1 ? L("1 film", "1 movie") : L("\(model.movieCount) films", "\(model.movieCount) movies"))
         return parts.joined(separator: " \u{00B7} ")
     }
 }

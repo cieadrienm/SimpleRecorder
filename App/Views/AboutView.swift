@@ -37,7 +37,9 @@ final class AboutWindowController {
     private var window: NSWindow?
 
     func show(model: RecorderModel, openHelp: @escaping () -> Void) {
+        let windowTitle = L("À propos de \(SimpleRecorderApp.name)", "About \(SimpleRecorderApp.name)")
         if let window {
+            window.title = windowTitle
             window.contentView = NSHostingView(rootView: AboutView(
                 model: model,
                 openHelp: { [weak window] in
@@ -66,7 +68,7 @@ final class AboutWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "About \(SimpleRecorderApp.name)"
+        window.title = windowTitle
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0x16 / 255.0, green: 0x19 / 255.0, blue: 0x1E / 255.0, alpha: 1)
         window.titlebarAppearsTransparent = true
@@ -86,6 +88,7 @@ struct AboutView: View {
     var close: (() -> Void)? = nil
 
     @State private var copiedVersion = false
+    @State private var showUpdateSheet = false
 
     private static let cyan = Color(hex: 0x5CE1E6)
 
@@ -97,36 +100,50 @@ struct AboutView: View {
         let detail: String
     }
 
-    private static let features: [FeatureCard] = [
-        FeatureCard(
-            id: "sources",
-            icon: "rectangle.3.group.fill",
-            tint: cyan,
-            title: "Syphon & NDI Sources",
-            detail: "Up to eight sources recorded on one clock — each to its own movie, assembled into one picture (Row, Column, Grid, Focus), or both."
-        ),
-        FeatureCard(
-            id: "sound",
-            icon: "waveform",
-            tint: Theme.accent,
-            title: "NDI & Computer Sound",
-            detail: "48 kHz stereo audio in step with the pictures: each NDI source’s sound, or the Mac’s system audio via Core Audio process tap."
-        ),
-        FeatureCard(
-            id: "gpu",
-            icon: "cpu",
-            tint: Theme.online,
-            title: "GPU Encoding & Performance",
-            detail: "Hardware H.264, HEVC, ProRes 422 and ProRes 4444 (with alpha). Performance mode limits the preview to 10 fps while recording."
-        ),
-        FeatureCard(
-            id: "osc",
-            icon: "antenna.radiowaves.left.and.right",
-            tint: Theme.record,
-            title: "OSC, OSCQuery & MCP Control",
-            detail: "Remote control over UDP OSC and Bonjour OSCQuery, plus a bundled simple-recorder-mcp server for AI assistants."
-        ),
-    ]
+    private var features: [FeatureCard] {
+        [
+            FeatureCard(
+                id: "sources",
+                icon: "rectangle.3.group.fill",
+                tint: Self.cyan,
+                title: L("Sources Syphon & NDI", "Syphon & NDI Sources"),
+                detail: L(
+                    "Jusqu’à huit sources enregistrées sur une horloge commune — chacune dans son propre film, assemblées en une seule image (Row, Column, Grid, Focus), ou les deux.",
+                    "Up to eight sources recorded on one clock — each to its own movie, assembled into one picture (Row, Column, Grid, Focus), or both."
+                )
+            ),
+            FeatureCard(
+                id: "sound",
+                icon: "waveform",
+                tint: Theme.accent,
+                title: L("Son NDI & Ordinateur", "NDI & Computer Sound"),
+                detail: L(
+                    "Audio stéréo 48 kHz synchronisé avec l’image : le son de chaque source NDI, ou l’audio système du Mac via un process tap Core Audio.",
+                    "48 kHz stereo audio in step with the pictures: each NDI source’s sound, or the Mac’s system audio via Core Audio process tap."
+                )
+            ),
+            FeatureCard(
+                id: "gpu",
+                icon: "cpu",
+                tint: Theme.online,
+                title: L("Encodage GPU & Performance", "GPU Encoding & Performance"),
+                detail: L(
+                    "H.264, HEVC, ProRes 422 et ProRes 4444 (avec alpha) matériels. Le mode Performance limite l’aperçu à 10 i/s pendant l’enregistrement.",
+                    "Hardware H.264, HEVC, ProRes 422 and ProRes 4444 (with alpha). Performance mode limits the preview to 10 fps while recording."
+                )
+            ),
+            FeatureCard(
+                id: "osc",
+                icon: "antenna.radiowaves.left.and.right",
+                tint: Theme.record,
+                title: L("Pilotage OSC, OSCQuery & MCP", "OSC, OSCQuery & MCP Control"),
+                detail: L(
+                    "Contrôle à distance en OSC UDP et OSCQuery Bonjour, plus un serveur simple-recorder-mcp intégré pour les assistants IA.",
+                    "Remote control over UDP OSC and Bonjour OSCQuery, plus a bundled simple-recorder-mcp server for AI assistants."
+                )
+            ),
+        ]
+    }
 
     /// The version and build number when running from the app bundle, or `model.version` otherwise.
     var versionLabel: String {
@@ -151,7 +168,7 @@ struct AboutView: View {
                             .foregroundStyle(Theme.text)
                         versionBadge
                     }
-                    Text("Syphon, NDI & computer sound recorder for live performance")
+                    Text(L("Enregistreur Syphon, NDI et son de l’ordinateur pour le spectacle vivant", "Syphon, NDI & computer sound recorder for live performance"))
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(Theme.textDim)
                     HStack(spacing: 8) {
@@ -159,12 +176,12 @@ struct AboutView: View {
                             icon: "dot.radiowaves.left.and.right",
                             text: model.oscPort > 0
                                 ? "OSC :\(model.oscPort) · OSCQuery :\(model.oscQueryPort)"
-                                : "OSC offline",
+                                : L("OSC hors ligne", "OSC offline"),
                             tint: model.oscPort > 0 ? Theme.online : Theme.textFaint
                         )
                         statusPill(
                             icon: "network",
-                            text: model.ndiAvailable ? "NDI on" : "NDI off",
+                            text: model.ndiAvailable ? L("NDI actif", "NDI on") : L("NDI inactif", "NDI off"),
                             tint: model.ndiAvailable ? Theme.online : Theme.textFaint
                         )
                         statusPill(
@@ -184,7 +201,7 @@ struct AboutView: View {
 
             // MARK: Capabilities Grid
             VStack(alignment: .leading, spacing: 8) {
-                Theme.sectionTitle("Capabilities & Engine")
+                Theme.sectionTitle(L("Capacités & moteur", "Capabilities & Engine"))
 
                 LazyVGrid(
                     columns: [
@@ -193,7 +210,7 @@ struct AboutView: View {
                     ],
                     spacing: 10
                 ) {
-                    ForEach(Self.features) { item in
+                    ForEach(features) { item in
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: item.icon)
                                 .font(.system(size: 13, weight: .semibold))
@@ -234,29 +251,56 @@ struct AboutView: View {
                 .frame(height: 1)
 
             // MARK: Footer
-            HStack(alignment: .center) {
+            HStack(alignment: .center, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Adrien Mondot · cie Adrien M")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.textDim)
-                    Text("Syphon (BSD) · NDI® is a registered trademark of Vizrt NDI AB")
-                        .font(.system(size: 10))
+                    Button {
+                        NSWorkspace.shared.open(URL(string: "https://adrien-m.net")!)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text("Adrien Mondot \u{00B7} cie Adrien M")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Theme.textDim)
+                            Text("adrien-m.net")
+                                .font(Theme.mono(10, .medium))
+                                .foregroundStyle(Self.cyan)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(Self.cyan)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help("https://adrien-m.net")
+                    Text(L("Syphon (BSD) · NDI® est une marque déposée de Vizrt NDI AB", "Syphon (BSD) · NDI® is a registered trademark of Vizrt NDI AB"))
+                        .font(.system(size: 9.5))
                         .foregroundStyle(Theme.textFaint)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 Spacer()
-                if let openHelp {
-                    Button("Help") { openHelp() }
+                Group {
+                    Button(L("Rechercher des mises à jour…", "Check for Updates…")) {
+                        showUpdateSheet = true
+                        model.updater.checkForUpdates(silent: false)
+                    }
+                    if let openHelp {
+                        Button(L("Aide", "Help")) { openHelp() }
+                    }
+                    if let close {
+                        Button("OK") { close() }
+                            .keyboardShortcut(.defaultAction)
+                    }
                 }
-                if let close {
-                    Button("OK") { close() }
-                        .keyboardShortcut(.defaultAction)
-                }
+                .controlSize(.small)
             }
         }
         .padding(22)
         .frame(width: 580)
         .background(Theme.panel)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showUpdateSheet) {
+            UpdateSheetView(updater: model.updater) {
+                showUpdateSheet = false
+            }
+        }
     }
 
     private var versionBadge: some View {
@@ -277,7 +321,7 @@ struct AboutView: View {
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(copiedVersion ? Theme.online : Theme.textFaint)
                 if copiedVersion {
-                    Text("Copied")
+                    Text(L("Copié", "Copied"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Theme.online)
                 }
@@ -294,7 +338,7 @@ struct AboutView: View {
             )
         }
         .buttonStyle(.plain)
-        .help("Click to copy version to the clipboard")
+        .help(L("Cliquer pour copier la version dans le presse-papiers", "Click to copy version to the clipboard"))
     }
 
     private func statusPill(icon: String, text: String, tint: Color) -> some View {

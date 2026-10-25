@@ -51,10 +51,16 @@ final class HelpWindowController: NSObject, WKNavigationDelegate {
         let page = Self.root.appendingPathComponent("index.html")
         var components = URLComponents(url: page, resolvingAgainstBaseURL: false)!
         let resolvedVersion = version.isEmpty ? "dev" : version
-        components.queryItems = [URLQueryItem(name: "v", value: resolvedVersion)]
+        let resolvedLang = AppLanguage.current.resolved.rawValue
+        components.queryItems = [
+            URLQueryItem(name: "v", value: resolvedVersion),
+            URLQueryItem(name: "lang", value: resolvedLang)
+        ]
         components.fragment = section
         let url = components.url ?? page
+        let windowTitle = L("Aide \(SimpleRecorderApp.name)", "\(SimpleRecorderApp.name) Help")
         if let window, let webView {
+            window.title = windowTitle
             if let section {
                 webView.evaluateJavaScript("location.hash = '\(section)'")
             } else if webView.url == nil {
@@ -74,7 +80,7 @@ final class HelpWindowController: NSObject, WKNavigationDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "\(SimpleRecorderApp.name) Help"
+        window.title = windowTitle
         window.contentView = webView
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0x11 / 255.0, green: 0x13 / 255.0, blue: 0x17 / 255.0, alpha: 1)

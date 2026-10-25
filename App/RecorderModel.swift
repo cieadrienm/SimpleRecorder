@@ -66,6 +66,8 @@ final class RecorderModel: ObservableObject {
     let controller: RecorderController
     /// Why NDI is off, for the status bar's tool tip (the library knows; the views do not touch it)
     let ndiOffReason: String
+    /// Lightweight updater checking custom manifests or GitHub Releases
+    let updater: SimpleUpdater
 
     @Published private(set) var state = "idle"
     @Published private(set) var elapsed: TimeInterval = 0
@@ -114,6 +116,8 @@ final class RecorderModel: ObservableObject {
     @Published private(set) var version = ""
     /// Bytes free on the disk of the folder, nil if it cannot be told
     @Published private(set) var freeSpace: Int64?
+    /// The active interface language choice (`.system`, `.fr`, or `.en`)
+    @Published private(set) var language: AppLanguage = AppLanguage.current
 
     var isRecording: Bool { state != "idle" }
     /// The movies a recording writes: one for each source, one for them all, or both
@@ -136,10 +140,21 @@ final class RecorderModel: ObservableObject {
     var soundChoices: [String] {
         places.filter { $0.kind == "ndi" || $0.kind.isEmpty || $0.title == sound }.map(\.title)
     }
-    static let outputs: [(name: String, title: String)] = [("separate", "Separate"), ("assembled", "Assembled"), ("both", "Both")]
-    static let layouts: [(name: String, title: String, symbol: String)] = [
-        ("row", "Side by side", "rectangle.split.3x1"), ("column", "Stacked", "rectangle.split.1x2"),
-        ("grid", "Mosaic", "rectangle.split.2x2"), ("focus", "One large", "rectangle.trailingthird.inset.filled")]
+    static var outputs: [(name: String, title: String)] {
+        [
+            ("separate", L("Séparés", "Separate")),
+            ("assembled", L("Assemblé", "Assembled")),
+            ("both", L("Les deux", "Both"))
+        ]
+    }
+    static var layouts: [(name: String, title: String, symbol: String)] {
+        [
+            ("row", L("Côte à côte", "Side by side"), "rectangle.split.3x1"),
+            ("column", L("Empilées", "Stacked"), "rectangle.split.1x2"),
+            ("grid", L("Mosaïque", "Mosaic"), "rectangle.split.2x2"),
+            ("focus", L("Une grande", "One large"), "rectangle.trailingthird.inset.filled")
+        ]
+    }
     /// The largest picture which can be composed and written, on a side
     static let largestSide: CGFloat = 16384
     /// Whether a recording would be refused for the size of its assembled picture. Separate movies do not care.
@@ -153,22 +168,42 @@ final class RecorderModel: ObservableObject {
     private let errorDisplayTime: TimeInterval
     private var lastErrorCount: UInt = 0
     private var observer: NSObjectProtocol?
+    private var languageObserver: NSObjectProtocol?
+    private var updaterCancellable: AnyCancellable?
     private var lastSpaceCheck = Date.distantPast
 
-    init(controller: RecorderController, errorDisplayTime: TimeInterval = 6, ndiOffReason: String = "") {
+    init(
+        controller: RecorderController,
+        errorDisplayTime: TimeInterval = 6,
+        ndiOffReason: String = "",
+        updater: SimpleUpdater? = nil
+    ) {
         self.controller = controller
         self.ndiOffReason = ndiOffReason
         self.errorDisplayTime = errorDisplayTime
+        self.updater = updater ?? SimpleUpdater(currentVersion: controller.version)
+        self.language = AppLanguage.current
         lastErrorCount = controller.errorCount
+        updaterCancellable = self.updater.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
         observer = NotificationCenter.default.addObserver(forName: .RecorderControllerDidChange, object: controller, queue: nil) { [weak self] _ in
             // The controller is used on the main thread, and says so there
             MainActor.assumeIsolated { self?.sync() }
+        }
+        languageObserver = NotificationCenter.default.addObserver(forName: .AppLanguageDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.language = AppLanguage.current
+                self.objectWillChange.send()
+            }
         }
         sync()
     }
 
     deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
+        if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
     }
 
     /// Published values are only set when they change: the controller speaks four times a second.
@@ -279,5 +314,13 @@ final class RecorderModel: ObservableObject {
     func setSize(width: Int, height: Int) {
         controller.width = width
         controller.height = height
+    }
+    /// Sets the interface language and refreshes the window
+    func setLanguage(_ language: AppLanguage) {
+        AppLanguage.current = language
+        if self.language != language {
+            self.language = language
+        }
+        objectWillChange.send()
     }
 }
