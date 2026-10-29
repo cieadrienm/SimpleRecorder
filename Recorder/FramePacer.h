@@ -42,7 +42,12 @@ typedef struct {
  is shown in the movie.
 
  With a maximum, time is divided into slots of one frame and the first frame to arrive for each slot is kept. Slots are
- centred on their time, so a source running at the maximum rate keeps all of its frames even when they arrive unevenly.
+ centred on their time, and phase-locked hysteresis around the next slot keeps a source running at the maximum rate from
+ skipping a slot or dropping a frame when its arrivals sit near the boundary between two slots.
+
+ Without a maximum (framesPerSecond 0), every frame whose arrival advances is kept; when a source delivers at a steady
+ standard video rate (24, 25, 30, 50, 60, 120 or 240 fps), presentation times are regularized to exact frame intervals
+ so that Mach or scheduler wake-up jitter does not produce variable-duration frame stutter in the recorded movie.
  */
 @interface FramePacer : NSObject
 // framesPerSecond 0 keeps every frame, at the time it arrived. The first frame defines time 0.

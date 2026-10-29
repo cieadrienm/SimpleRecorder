@@ -45,6 +45,36 @@ final class FramePacerTests: XCTestCase {
         assertEqual(keptTimes(cap: 60, arrivals: arrivals), (0..<60).map { Double($0) / 60 })
     }
 
+    func testSourceNearHalfSlotBoundaryWithJitterKeepsEveryFrameAt30And60And120FPS() {
+        for rate in [30.0, 60.0, 120.0] {
+            let count = Int(rate) * 2
+            // Origin places the source right near the 0.48 slot boundary, where naive rounding would skip and drop
+            let origin = 100.0
+            let phase = 0.48 / rate
+            let jitterAmplitude = 0.15 / rate
+            let arrivals = (0..<count).map { (index: Int) -> Double in
+                let jitter = (index % 2 == 0 ? 1.0 : -1.0) * jitterAmplitude
+                return origin + phase + Double(index) / rate + jitter
+            }
+            let expected = (1...count).map { Double($0) / rate }
+            assertEqual(keptTimes(cap: rate, origin: origin, arrivals: arrivals), expected)
+        }
+    }
+
+    func testNoCapRegularizesSteady30And60And120FPSWithArrivalJitter() {
+        for rate in [30.0, 60.0, 120.0] {
+            let count = Int(rate)
+            let jitterAmplitude = 0.08 / rate
+            let arrivals = (0..<count).map { (index: Int) -> Double in
+                // First frame defines t = 0; subsequent frames have Mach callback wake-up jitter
+                let jitter = index == 0 ? 0.0 : (index % 2 == 0 ? jitterAmplitude : -jitterAmplitude)
+                return 20.0 + Double(index) / rate + jitter
+            }
+            let expected = (0..<count).map { Double($0) / rate }
+            assertEqual(keptTimes(cap: 0, arrivals: arrivals), expected)
+        }
+    }
+
     func testSourceSlowerThanCapLeavesGaps() {
         let arrivals = (0..<10).map { 5.0 + Double($0) / 10 }
         assertEqual(keptTimes(cap: 60, arrivals: arrivals), (0..<10).map { Double($0 * 6) / 60 })

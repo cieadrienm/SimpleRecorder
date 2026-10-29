@@ -229,6 +229,25 @@ final class MovieRecorderTests: XCTestCase {
         XCTAssertEqual(try MovieInfo(url).frameRate, 30, accuracy: 0.5)
     }
 
+    func testWritesSmooth120FPSMovieWithJitteryArrivals() throws {
+        let url = folder.appendingPathComponent("smooth120.mov")
+        let recorder = MovieRecorder(device: device)
+        try recorder.startWriting(to: url, settings: settings(width: 640, height: 360, fps: 120), startTime: 100.0)
+        let texture = makeTexture(width: 640, height: 360)
+        // 120 frames arriving near the half-slot boundary (0.48 / 120 s after startTime) with ±1 ms jitter
+        let phase = 0.48 / 120.0
+        for index in 0..<120 {
+            let jitter = (index % 2 == 0 ? 0.001 : -0.001)
+            append(texture, to: recorder, at: 100.0 + phase + Double(index) / 120.0 + jitter)
+        }
+        XCTAssertNil(finish(recorder, at: 101.0 + phase))
+
+        XCTAssertEqual(recorder.framesWritten, 120)
+        XCTAssertEqual(recorder.framesDropped, 0)
+        XCTAssertEqual(try sampleCount(url), 120)
+        XCTAssertEqual(try MovieInfo(url).frameRate, 120, accuracy: 1.0)
+    }
+
     func testPictureIsTheRightWayUp() throws {
         let texture = makeTexture(width: 640, height: 360, flipped: true)
         let (url, _) = try record(texture, count: 5, rate: 30, settings: settings(), flipped: true)

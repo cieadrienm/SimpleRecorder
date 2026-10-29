@@ -33,7 +33,7 @@ import AppKit
 /// The settings: of the movies, of the assembled picture, and of where they go.
 struct InspectorView: View {
     @ObservedObject var model: RecorderModel
-    private static let rates: [Double] = [0, 24, 25, 30, 50, 60]
+    private static let rates: [Double] = [0, 24, 25, 30, 50, 60, 120]
     private static let sizes: [(width: Int, height: Int)] = [(1920, 1080), (3840, 2160)]
     /// "Custom" was chosen: the fields stay even when what they hold is one of the sizes offered
     @State private var customSize = false
@@ -132,33 +132,6 @@ struct InspectorView: View {
             Text(namingHint)
                 .font(.system(size: 10)).foregroundStyle(Theme.textFaint)
                 .fixedSize(horizontal: false, vertical: true)
-
-            // Applies at once, during a take too: it is about what is shown, not what is recorded
-            Theme.sectionTitle(L("Affichage", "Display")).padding(.top, 10)
-            Toggle(L("Mode performance", "Performance mode"), isOn: Binding(get: { model.performance }, set: { model.setPerformance($0) }))
-                .font(.system(size: 11)).foregroundStyle(Theme.text)
-            Text(L("Pendant l’enregistrement, l’image est affichée dix fois par seconde pour laisser le GPU aux films.", "While recording, the picture is shown ten times a second, to leave the GPU to the movies."))
-                .font(.system(size: 10)).foregroundStyle(Theme.textFaint)
-                .fixedSize(horizontal: false, vertical: true)
-            row(L("Langue", "Language")) {
-                Picker("", selection: Binding(get: { model.language }, set: { model.setLanguage($0) })) {
-                    ForEach(AppLanguage.allCases) { lang in
-                        Text(lang.label).tag(lang)
-                    }
-                }
-                .labelsHidden()
-            }
-            Toggle(L("Mises à jour auto", "Auto-check updates"), isOn: Binding(
-                get: { model.updater.autoCheckOnLaunch },
-                set: { model.updater.autoCheckOnLaunch = $0 }
-            ))
-            .font(.system(size: 11)).foregroundStyle(Theme.text)
-            Button {
-                model.updater.presentUpdateSheetAndCheck()
-            } label: {
-                Label(L("Vérifier MAJ…", "Check Updates…"), systemImage: "arrow.triangle.2.circlepath")
-                    .frame(maxWidth: .infinity)
-            }
             Spacer()
         }
         .controlSize(.small)

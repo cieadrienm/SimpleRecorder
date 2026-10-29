@@ -97,11 +97,12 @@ mark { background: rgba(255,180,84,.35); color: inherit; border-radius: 3px; }
 <section id="fenetre" data-group="Commencer">
   <h2>La fenêtre</h2>
   <div class="cards">
-    <div class="card"><b>La prise (en haut)</b><span>Bouton d'enregistrement (<kbd>⌘</kbd><kbd>R</kbd>), chronomètre, images écrites et perdues, et choix de sortie : <span class="ui">Separate</span>, <span class="ui">Assembled</span> ou <span class="ui">Both</span>.</span></div>
+    <div class="card"><b>La prise (en haut)</b><span>Bouton d'enregistrement (<kbd>⌘</kbd><kbd>R</kbd>), chronomètre, images écrites et perdues, bouton <span class="ui">Ouvrir le dernier film</span> (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd>), choix de sortie (<span class="ui">Séparés</span>, <span class="ui">Assemblé</span>, <span class="ui">Les deux</span>), bouton <span class="ui">Réglages</span> (<kbd>⌘</kbd><kbd>,</kbd>) et bascule de la barre latérale de droite (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd>).</span></div>
     <div class="card"><b>Sources (à gauche)</b><span>Serveurs Syphon locaux et sources NDI du réseau (marquées « NDI »). Une note de musique signale les sources qui envoient du son.</span></div>
     <div class="card"><b>L'image (au centre)</b><span>Aperçu en direct des sources assemblées avec leur titre en surimpression (les titres ne sont pas enregistrés). En bas de l'aperçu : les quatre dispositions et la taille de l'image.</span></div>
-    <div class="card"><b>Réglages (à droite)</b><span>Codec, cadence, débit, son (<span class="ui">Sound</span>), taille et espacement (<span class="ui">Gap</span>) de l'image assemblée, dossier et nom des fichiers, et <span class="ui">Performance mode</span>.</span></div>
-    <div class="card"><b>Barre d'état (en bas)</b><span>Ports OSC et OSCQuery actifs, état de NDI (<span class="ui">NDI on</span> / <span class="ui">NDI off</span>), espace disque libre, nombre de films écrits et version (cliquer ouvre la fenêtre À propos).</span></div>
+    <div class="card"><b>Réglages du film (à droite)</b><span>Codec, cadence, débit, son (<span class="ui">Son</span>), taille et espacement (<span class="ui">Écart</span>) de l'image assemblée, dossier et nom des fichiers. Ce panneau peut être masqué (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd>).</span></div>
+    <div class="card"><b>Panneau Réglages (<kbd>⌘</kbd><kbd>,</kbd>)</b><span>Langue de l'interface (<span class="ui">Système</span>, <span class="ui">Français</span>, <span class="ui">English</span>), <span class="ui">Mode performance</span>, affichage de la barre latérale de droite et vérification automatique des mises à jour.</span></div>
+    <div class="card"><b>Barre d'état (en bas)</b><span>Ports OSC et OSCQuery actifs, état de NDI (<span class="ui">NDI actif</span> / <span class="ui">NDI inactif</span>), espace disque libre, nombre de films écrits et version (cliquer ouvre la fenêtre À propos).</span></div>
   </div>
 </section>
 
@@ -233,8 +234,11 @@ mark { background: rgba(255,180,84,.35); color: inherit; border-radius: 3px; }
   <h2>Raccourcis clavier</h2>
   <table>
     <tr><th>Raccourci</th><th>Action</th></tr>
-    <tr><td><kbd>⌘</kbd><kbd>R</kbd></td><td>Démarrer ou arrêter l'enregistrement (<span class="ui">File › Start / Stop Recording</span>)</td></tr>
-    <tr><td><kbd>⌘</kbd><kbd>?</kbd></td><td>Ouvrir cette aide (<span class="ui">Help › SimpleRecorder Help</span>)</td></tr>
+    <tr><td><kbd>⌘</kbd><kbd>R</kbd></td><td>Démarrer ou arrêter l'enregistrement (<span class="ui">Fichier › Démarrer / Arrêter l'enregistrement</span>)</td></tr>
+    <tr><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd></td><td>Ouvrir le dernier film enregistré avec l'application par défaut du Finder</td></tr>
+    <tr><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd></td><td>Afficher ou masquer la barre latérale de droite (réglages du film)</td></tr>
+    <tr><td><kbd>⌘</kbd><kbd>,</kbd></td><td>Ouvrir le panneau des réglages (langue, mode performance, mises à jour automatiques)</td></tr>
+    <tr><td><kbd>⌘</kbd><kbd>?</kbd></td><td>Ouvrir cette aide (<span class="ui">Aide › Aide SimpleRecorder</span>)</td></tr>
     <tr><td><kbd>⌘</kbd><kbd>F</kbd></td><td>Rechercher dans l'aide (lorsque la fenêtre d'aide est active)</td></tr>
     <tr><td><kbd>⌘</kbd><kbd>Q</kbd></td><td>Quitter SimpleRecorder (si un enregistrement est en cours, finalise proprement les films avant de quitter)</td></tr>
   </table>

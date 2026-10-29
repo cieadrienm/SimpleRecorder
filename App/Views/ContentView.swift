@@ -40,8 +40,14 @@ struct ContentView: View {
             HStack(spacing: 1) {
                 SourcesSidebar(model: model).frame(width: 230)
                 MonitorView(model: model)
-                InspectorView(model: model).frame(width: 230)
+                if model.showInspector {
+                    InspectorView(model: model)
+                        .frame(width: 230)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
+            .clipped()
+            .animation(.spring(duration: 0.22, bounce: 0.0), value: model.showInspector)
             StatusBar(model: model)
         }
         .background(Theme.separator)

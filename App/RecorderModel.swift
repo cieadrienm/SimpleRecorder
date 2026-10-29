@@ -28,6 +28,7 @@
  */
 
 import Foundation
+import AppKit
 import Combine
 import RecorderKit
 
@@ -118,8 +119,16 @@ final class RecorderModel: ObservableObject {
     @Published private(set) var freeSpace: Int64?
     /// The active interface language choice (`.system`, `.fr`, or `.en`)
     @Published private(set) var language: AppLanguage = AppLanguage.current
+    /// The path of the last finished movie (the assembled movie if the take had one, otherwise the first source's movie)
+    @Published private(set) var lastFile = ""
+    /// Whether the right-hand settings sidebar (`InspectorView`) is visible
+    @Published private(set) var showInspector = true
+
+    static let showInspectorDefaultsKey = "RecorderShowInspector"
 
     var isRecording: Bool { state != "idle" }
+    /// Whether the last recorded movie can be opened now
+    var canOpenLastFile: Bool { !isRecording && !lastFile.isEmpty }
     /// The movies a recording writes: one for each source, one for them all, or both
     var movieCount: Int {
         guard !places.isEmpty else { return 0 }
@@ -166,6 +175,8 @@ final class RecorderModel: ObservableObject {
     var codecHasBitrate: Bool { codec == "h264" || codec == "hevc" }
 
     private let errorDisplayTime: TimeInterval
+    private let defaults: UserDefaults?
+    private let openFileHandler: (URL) -> Bool
     private var lastErrorCount: UInt = 0
     private var observer: NSObjectProtocol?
     private var languageObserver: NSObjectProtocol?
@@ -176,13 +187,22 @@ final class RecorderModel: ObservableObject {
         controller: RecorderController,
         errorDisplayTime: TimeInterval = 6,
         ndiOffReason: String = "",
-        updater: SimpleUpdater? = nil
+        updater: SimpleUpdater? = nil,
+        defaults: UserDefaults? = nil,
+        openFile: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
     ) {
         self.controller = controller
         self.ndiOffReason = ndiOffReason
         self.errorDisplayTime = errorDisplayTime
         self.updater = updater ?? SimpleUpdater(currentVersion: controller.version)
+        self.defaults = defaults
+        self.openFileHandler = openFile
         self.language = AppLanguage.current
+        if let defaults, defaults.object(forKey: Self.showInspectorDefaultsKey) != nil {
+            self.showInspector = defaults.bool(forKey: Self.showInspectorDefaultsKey)
+        } else {
+            self.showInspector = true
+        }
         lastErrorCount = controller.errorCount
         updaterCancellable = self.updater.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
@@ -244,6 +264,12 @@ final class RecorderModel: ObservableObject {
                   file: $0.file, frames: Int($0.frames), dropped: Int($0.dropped), kind: $0.kindName, hasSound: $0.hasSound)
         }
         set(\.places, chosen)
+        if controller.state == "idle" {
+            let candidate = !controller.file.isEmpty ? controller.file : (chosen.first(where: { !$0.file.isEmpty })?.file ?? "")
+            if !candidate.isEmpty {
+                set(\.lastFile, candidate)
+            }
+        }
         let picture = controller.assembledLayout
         let size = chosen.isEmpty ? CGSize.zero : picture.size
         set(\.pictureSize, size)
@@ -322,5 +348,26 @@ final class RecorderModel: ObservableObject {
             self.language = language
         }
         objectWillChange.send()
+    }
+
+    /// Opens the last recorded movie with Finder's default application
+    @discardableResult
+    func openLastFile() -> Bool {
+        guard canOpenLastFile else { return false }
+        let url = URL(fileURLWithPath: lastFile)
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        return openFileHandler(url)
+    }
+
+    /// Shows or hides the right-hand settings sidebar (`InspectorView`)
+    func setShowInspector(_ show: Bool) {
+        if showInspector != show {
+            showInspector = show
+        }
+        defaults?.set(show, forKey: Self.showInspectorDefaultsKey)
+    }
+
+    func toggleInspector() {
+        setShowInspector(!showInspector)
     }
 }

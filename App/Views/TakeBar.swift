@@ -42,6 +42,28 @@ struct TakeBar: View {
                 .foregroundStyle(model.isRecording ? Theme.text : Theme.textDim)
             caption
             Spacer()
+            Button {
+                model.openLastFile()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.system(size: 11))
+                    Text(L("Ouvrir le dernier film", "Open last movie"))
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .foregroundStyle(model.canOpenLastFile ? Theme.text : Theme.textFaint)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(model.canOpenLastFile ? Theme.field : Theme.field.opacity(0.45))
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(!model.canOpenLastFile)
+            .help(openLastFileHelp)
+            .accessibilityLabel(L("Ouvrir le dernier film enregistré", "Open last recorded movie"))
+
             // What the next take writes: it cannot change during one
             Picker("", selection: Binding(get: { model.output }, set: { model.setOutput($0) })) {
                 ForEach(RecorderModel.outputs, id: \.name) { Text($0.title).tag($0.name) }
@@ -51,10 +73,52 @@ struct TakeBar: View {
             .frame(width: 250)
             .disabled(model.isRecording)
             .help(L("Un film par source, un seul film des sources assemblées, ou les deux", "A movie for each source, one movie of the sources assembled, or both"))
+
+            HStack(spacing: 4) {
+                Button {
+                    PreferencesWindowController.shared.show(model: model)
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.textDim)
+                        .frame(width: 28, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Theme.field.opacity(0.6)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L("Réglages (\u{2318},)", "Settings (\u{2318},)"))
+                .accessibilityLabel(L("Réglages", "Settings"))
+
+                Button {
+                    model.toggleInspector()
+                } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.system(size: 13))
+                        .foregroundStyle(model.showInspector ? Theme.text : Theme.textDim)
+                        .frame(width: 28, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(model.showInspector ? Theme.field : Color.clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(model.showInspector
+                    ? L("Masquer la barre latérale de droite (\u{2325}\u{2318}I)", "Hide right sidebar (\u{2325}\u{2318}I)")
+                    : L("Afficher la barre latérale de droite (\u{2325}\u{2318}I)", "Show right sidebar (\u{2325}\u{2318}I)"))
+                .accessibilityLabel(model.showInspector
+                    ? L("Masquer la barre latérale de droite", "Hide right sidebar")
+                    : L("Afficher la barre latérale de droite", "Show right sidebar"))
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: 56)
         .background(Theme.panel)
+    }
+
+    private var openLastFileHelp: String {
+        if model.lastFile.isEmpty {
+            return L("Ouvrir le dernier film enregistré avec l’application par défaut (\u{21E7}\u{2318}O)", "Open the last recorded movie with the default application (\u{21E7}\u{2318}O)")
+        }
+        let name = URL(fileURLWithPath: model.lastFile).lastPathComponent
+        return L("Ouvrir « \(name) » avec l’application par défaut (\u{21E7}\u{2318}O)", "Open “\(name)” with the default application (\u{21E7}\u{2318}O)")
     }
 
     @ViewBuilder private var caption: some View {

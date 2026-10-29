@@ -286,4 +286,36 @@ final class ViewRenderingTests: XCTestCase {
             XCTAssertTrue(html.contains("id=\"\(section)\""), "Help guide missing section \(section)")
         }
     }
+
+    func testTheWindowWithRightSidebarHiddenAndPreferencesView() throws {
+        for title in ["main view - eMotion", "A - Simple Server"] { model.tick(title) }
+        model.toggleRecording()
+        deliver(0.6)
+        model.toggleRecording()
+        let deadline = Date().addingTimeInterval(10)
+        while model.isRecording && Date() < deadline { spin(0.02) }
+        XCTAssertTrue(model.canOpenLastFile)
+
+        let withInspector = try render("14a-inspector-shown")
+        model.setShowInspector(false)
+        let withoutInspector = try render("14b-inspector-hidden")
+        XCTAssertGreaterThan(colours(withoutInspector), 8)
+        XCTAssertNotEqual(withInspector.tiffRepresentation, withoutInspector.tiffRepresentation)
+
+        let host = NSHostingView(rootView: PreferencesView(model: model))
+        host.frame = NSRect(origin: .zero, size: NSSize(width: 480, height: 340))
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        spin(0.2)
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("build/views")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent("15-preferences.png"))
+        XCTAssertGreaterThan(colours(bitmap), 8)
+    }
 }

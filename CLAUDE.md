@@ -6,6 +6,7 @@ sa fenêtre, en OSC (décrit par OSCQuery) et en MCP. Il vient du Simple Client 
 est toujours là. Adrien (spectacle vivant, app eMotion) est l'unique utilisateur ; il parle français.
 
 ## Lire d'abord
+- `~/Programmation/SimpleFamily/GUIDELINES.md` — les règles communes de la famille Simple (G1…).
 - `DECISIONS.md` — D1…, le pourquoi de chaque choix, et ce qui est remis à plus tard. **Ajouter une entrée pour tout choix structurant.**
 - `README.md` — fonctionnalités, adresses OSC, MCP.
 - `docs/superpowers/specs/2026-10-03-simple-recorder-design.md` — le design, en quatre parties. Les quatre parties sont faites :

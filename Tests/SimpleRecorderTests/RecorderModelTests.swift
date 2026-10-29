@@ -432,4 +432,61 @@ final class RecorderModelTests: XCTestCase {
         XCTAssertEqual(model.language, .fr)
         XCTAssertEqual(RecorderModel.outputs.map(\.title), ["Séparés", "Assemblé", "Les deux"])
     }
+
+    func testOpeningTheLastRecordedFile() {
+        var openedURLs: [URL] = []
+        model = RecorderModel(controller: recorder.controller, errorDisplayTime: 0.3) { url in
+            openedURLs.append(url)
+            return true
+        }
+        XCTAssertEqual(model.lastFile, "")
+        XCTAssertFalse(model.canOpenLastFile)
+        XCTAssertFalse(model.openLastFile())
+        XCTAssertEqual(openedURLs, [])
+
+        model.tick("A - Simple Server")
+        model.setName("prise")
+        model.toggleRecording()
+        XCTAssertFalse(model.canOpenLastFile, "cannot open the file while it is still being recorded")
+        let texture = recorder.texture()
+        let end = Date().addingTimeInterval(0.6)
+        while Date() < end {
+            recorder.directory.source("A - Simple Server")?.deliver(texture)
+            spin(0.02)
+        }
+        model.toggleRecording()
+        let deadline = Date().addingTimeInterval(10)
+        while model.isRecording && Date() < deadline { spin(0.02) }
+
+        let expectedPath = recorder.folder.appendingPathComponent("prise.mov").path
+        XCTAssertEqual(model.lastFile, expectedPath)
+        XCTAssertTrue(model.canOpenLastFile)
+        XCTAssertTrue(model.openLastFile())
+        XCTAssertEqual(openedURLs, [URL(fileURLWithPath: expectedPath)])
+
+        // Unticking the source keeps the last recorded file available to open
+        model.untick(place: 1)
+        XCTAssertEqual(model.lastFile, expectedPath)
+        XCTAssertTrue(model.canOpenLastFile)
+    }
+
+    func testHidingAndShowingTheRightSidebar() {
+        let suiteName = "inspector-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tracked = RecorderModel(controller: recorder.controller, defaults: defaults)
+        XCTAssertTrue(tracked.showInspector)
+
+        tracked.toggleInspector()
+        XCTAssertFalse(tracked.showInspector)
+        XCTAssertEqual(defaults.object(forKey: RecorderModel.showInspectorDefaultsKey) as? Bool, false)
+
+        let reloaded = RecorderModel(controller: recorder.controller, defaults: defaults)
+        XCTAssertFalse(reloaded.showInspector)
+
+        reloaded.setShowInspector(true)
+        XCTAssertTrue(reloaded.showInspector)
+        XCTAssertEqual(defaults.object(forKey: RecorderModel.showInspectorDefaultsKey) as? Bool, true)
+    }
 }

@@ -48,11 +48,14 @@ struct SimpleRecorderApp: App {
             CommandGroup(replacing: .appInfo) {
                 AboutCommand(model: delegate.model)
             }
-            CommandGroup(after: .appSettings) {
-                LanguageMenuCommand(model: delegate.model)
+            CommandGroup(replacing: .appSettings) {
+                PreferencesCommand(model: delegate.model)
             }
             CommandGroup(replacing: .newItem) {
                 RecordCommand(model: delegate.model)
+            }
+            CommandGroup(after: .toolbar) {
+                ViewMenuCommands(model: delegate.model)
             }
             CommandGroup(replacing: .help) {
                 HelpMenuCommands(model: delegate.model)
@@ -76,15 +79,30 @@ struct AboutCommand: View {
     }
 }
 
-struct LanguageMenuCommand: View {
+struct PreferencesCommand: View {
     @ObservedObject var model: RecorderModel
 
     var body: some View {
+        Button(L("Réglages…", "Settings…")) {
+            PreferencesWindowController.shared.show(model: model)
+        }
+        .keyboardShortcut(",", modifiers: .command)
         Picker(L("Langue", "Language"), selection: Binding(get: { model.language }, set: { model.setLanguage($0) })) {
             ForEach(AppLanguage.allCases) { lang in
                 Text(lang.label).tag(lang)
             }
         }
+    }
+}
+
+struct ViewMenuCommands: View {
+    @ObservedObject var model: RecorderModel
+
+    var body: some View {
+        Button(model.showInspector ? L("Masquer la barre latérale de droite", "Hide Right Sidebar") : L("Afficher la barre latérale de droite", "Show Right Sidebar")) {
+            model.toggleInspector()
+        }
+        .keyboardShortcut("i", modifiers: [.command, .option])
     }
 }
 
@@ -116,13 +134,19 @@ struct HelpMenuCommands: View {
     }
 }
 
-/// File ▸ Start Recording, which says Stop Recording while a recording is in progress.
+/// File ▸ Start Recording, which says Stop Recording while a recording is in progress, and Open Last Recorded Movie.
 struct RecordCommand: View {
     @ObservedObject var model: RecorderModel
 
     var body: some View {
         Button(model.isRecording ? L("Arrêter l’enregistrement", "Stop Recording") : L("Démarrer l’enregistrement", "Start Recording")) { model.toggleRecording() }
             .keyboardShortcut("r")
+        Divider()
+        Button(L("Ouvrir le dernier film enregistré", "Open Last Recorded Movie")) {
+            model.openLastFile()
+        }
+        .keyboardShortcut("o", modifiers: [.command, .shift])
+        .disabled(!model.canOpenLastFile)
     }
 }
 
@@ -150,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             NSLog("NDI is off: %@", ndi.reason)
         }
-        model = RecorderModel(controller: controller, ndiOffReason: ndi.reason)
+        model = RecorderModel(controller: controller, ndiOffReason: ndi.reason, defaults: .standard)
         super.init()
     }
 

@@ -30,7 +30,7 @@
 #import "Compositor.h"
 
 // How many pictures there are to draw to in turn: one more than can be waiting to be encoded
-static const NSUInteger kTargets = 4;
+static const NSUInteger kTargets = 9;
 // The largest picture Metal can hold, on a side
 static const CGFloat kLargestSide = 16384;
 

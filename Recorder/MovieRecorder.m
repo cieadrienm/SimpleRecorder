@@ -33,17 +33,24 @@
 #import "SoundTimeline.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
+#import <VideoToolbox/VideoToolbox.h>
 #import <os/lock.h>
 
 NSString * const MovieRecorderErrorDomain = @"net.am-cb.simple.MovieRecorder";
 
-// Frames waiting for the GPU or the encoder beyond which new ones are dropped
-static const NSUInteger kMaximumFramesPending = 3;
+// Frames waiting while the writer is still being made for the first frame, and once it is ready (at 120 fps, eight
+// frames are a fifteenth of a second for the encoder and the disk to catch up across a key frame or fragment flush)
+static const NSUInteger kMaximumFramesPendingBeforeWriter = 3;
+static const NSUInteger kMaximumFramesPending = 8;
 static const int32_t kTimescale = 60000;
 // How long a frame waits for an encoder which is not ready for it before it is dropped
 static const int kEncoderWaitMilliseconds = 500;
+static const useconds_t kEncoderPollMicroseconds = 250;
+static const int kEncoderMaxPolls = (kEncoderWaitMilliseconds * 1000) / kEncoderPollMicroseconds;
 // The frame rate assumed for choosing a bitrate when the recording has no maximum
 static const double kAssumedFramesPerSecond = 60.0;
+// The frame rate the hardware encoder prepares for when the recording has no maximum, so 120 fps sources never stall it
+static const double kExpectedHardwareFramesPerSecond = 120.0;
 // The sound track's rate: the encoder is given nothing else
 static const double kSoundRate = 48000.0;
 // Seconds of sound which may wait for the encoder: beyond, the oldest is left out
@@ -134,6 +141,9 @@ static NSError *RecorderError(NSString *description)
     id<MTLRenderPipelineState> _pipeline;
     CVMetalTextureCacheRef _textureCache;
 
+    // Copying incoming textures onto pixel buffers is done on _renderQueue, without waiting for AVAssetWriter or
+    // sound conversion on _queue, so a shared Syphon surface is read by the GPU as soon as it arrives
+    dispatch_queue_t _renderQueue;
     // Everything about the file being written is used on this queue only
     dispatch_queue_t _queue;
     dispatch_group_t _framesInFlight;
@@ -193,7 +203,9 @@ static NSError *RecorderError(NSString *description)
     {
         _device = device;
         _commandQueue = [device newCommandQueue];
-        _queue = dispatch_queue_create("net.am-cb.simple.movie-recorder", DISPATCH_QUEUE_SERIAL);
+        dispatch_queue_attr_t highPriority = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
+        _renderQueue = dispatch_queue_create("net.am-cb.simple.movie-recorder.render", highPriority);
+        _queue = dispatch_queue_create("net.am-cb.simple.movie-recorder", highPriority);
         _framesInFlight = dispatch_group_create();
         _lock = OS_UNFAIR_LOCK_INIT;
         _placedSound = [NSMutableArray array];
@@ -436,6 +448,7 @@ static NSError *RecorderError(NSString *description)
             BOOL hevc = _settings.codec == MovieCodecHEVC;
             codec = hevc ? AVVideoCodecTypeHEVC : AVVideoCodecTypeH264;
             double framesPerSecond = _settings.framesPerSecond > 0.0 ? _settings.framesPerSecond : kAssumedFramesPerSecond;
+            double expectedRate = _settings.framesPerSecond > 0.0 ? _settings.framesPerSecond : kExpectedHardwareFramesPerSecond;
             double bitsPerSecond = _settings.megabitsPerSecond * 1000000.0;
             if (bitsPerSecond <= 0.0)
             {
@@ -444,11 +457,16 @@ static NSError *RecorderError(NSString *description)
             }
             compression = [@{
                 AVVideoAverageBitRateKey: @(bitsPerSecond),
-                AVVideoExpectedSourceFrameRateKey: @(framesPerSecond),
+                AVVideoExpectedSourceFrameRateKey: @(expectedRate),
                 // A key frame at least every two seconds, so the movie is easy to move around in
                 AVVideoMaxKeyFrameIntervalDurationKey: @2.0,
-                AVVideoAllowFrameReorderingKey: @NO
+                AVVideoAllowFrameReorderingKey: @NO,
+                (NSString *)kVTCompressionPropertyKey_RealTime: @YES
             } mutableCopy];
+            if (!hevc)
+            {
+                compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel;
+            }
             break;
         }
     }
@@ -525,7 +543,8 @@ static NSError *RecorderError(NSString *description)
     // The writer accepts sizes for which no picture can be allocated: find out now rather than at every frame
     CVPixelBufferRef probe = NULL;
     CVPixelBufferPoolRef pool = NULL;
-    CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (__bridge CFDictionaryRef)bufferAttributes, &pool);
+    NSDictionary *poolAttributes = @{(NSString *)kCVPixelBufferPoolMinimumBufferCountKey: @(kMaximumFramesPending)};
+    CVPixelBufferPoolCreate(kCFAllocatorDefault, (__bridge CFDictionaryRef)poolAttributes, (__bridge CFDictionaryRef)bufferAttributes, &pool);
     if (pool == NULL || CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &probe) != kCVReturnSuccess)
     {
         CVPixelBufferPoolRelease(pool);
@@ -594,7 +613,8 @@ static NSError *RecorderError(NSString *description)
         _hasFirstFrame = YES;
         _firstFrameTime = time;
     }
-    if (_framesPending >= kMaximumFramesPending)
+    NSUInteger maxPending = _outputSize.width > 0.0 ? kMaximumFramesPending : kMaximumFramesPendingBeforeWriter;
+    if (_framesPending >= maxPending)
     {
         _framesDropped++;
         os_unfair_lock_unlock(&_lock);
@@ -604,7 +624,7 @@ static NSError *RecorderError(NSString *description)
     os_unfair_lock_unlock(&_lock);
 
     dispatch_group_enter(_framesInFlight);
-    dispatch_async(_queue, ^{
+    dispatch_async(_renderQueue, ^{
         [self drawTexture:texture flipped:flipped forTime:CMTimeMakeWithSeconds(decision.time, kTimescale)];
     });
 }
@@ -613,7 +633,8 @@ static NSError *RecorderError(NSString *description)
 {
     os_unfair_lock_lock(&_lock);
     BOOL wants = _recording && [_pacer wouldKeepFrameAtTime:time];
-    if (wants && _framesPending >= kMaximumFramesPending)
+    NSUInteger maxPending = _outputSize.width > 0.0 ? kMaximumFramesPending : kMaximumFramesPendingBeforeWriter;
+    if (wants && _framesPending >= maxPending)
     {
         // It would be dropped on arrival: it is dropped here, before it is made
         _framesDropped++;
@@ -640,21 +661,38 @@ static NSError *RecorderError(NSString *description)
     dispatch_group_leave(_framesInFlight);
 }
 
+// On _renderQueue: copies the incoming texture onto a pooled pixel buffer at once, before a Syphon sender can draw
+// its next frame into the shared IOSurface, then hands the finished pixel buffer to _queue for encoding.
 - (void)drawTexture:(id<MTLTexture>)texture flipped:(BOOL)flipped forTime:(CMTime)time
 {
+    if (!self.recording)
+    {
+        [self frameDoneWritten:NO];
+        return;
+    }
     if (_writer == nil)
     {
-        if (!self.recording)
+        __block NSError *error = nil;
+        __block BOOL ready = NO;
+        dispatch_sync(_queue, ^{
+            if (!self.recording)
+            {
+                return;
+            }
+            if (self->_writer == nil)
+            {
+                error = [self createWriterForFrameOfWidth:texture.width height:texture.height];
+                if (error)
+                {
+                    [self failWithError:error];
+                    return;
+                }
+            }
+            ready = self->_writer != nil;
+        });
+        if (!ready || error)
         {
-            // A previous frame failed
             [self frameDoneWritten:NO];
-            return;
-        }
-        NSError *error = [self createWriterForFrameOfWidth:texture.width height:texture.height];
-        if (error)
-        {
-            [self frameDoneWritten:NO];
-            [self failWithError:error];
             return;
         }
     }
@@ -664,7 +702,9 @@ static NSError *RecorderError(NSString *description)
         // A full disk, for instance. Say so now: a failed writer has no pictures to give either, and that
         // would be reported instead.
         [self frameDoneWritten:NO];
-        [self failWithError:_writer.error ?: RecorderError(@"The movie could not be written")];
+        dispatch_async(_queue, ^{
+            [self failWithError:self->_writer.error ?: RecorderError(@"The movie could not be written")];
+        });
         return;
     }
 
@@ -704,9 +744,10 @@ static NSError *RecorderError(NSString *description)
          width,  height, 1.0, top
     };
 
+    BOOL fillsFrame = width >= 0.9999f && height >= 0.9999f;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = targetTexture;
-    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].loadAction = fillsFrame ? MTLLoadActionDontCare : MTLLoadActionClear;
     pass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, keepsAlpha ? 0.0 : 1.0);
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
 
@@ -739,10 +780,13 @@ static NSError *RecorderError(NSString *description)
     // Give the encoder a moment if it is busy. Frames which arrive meanwhile wait behind this one, and beyond
     // kMaximumFramesPending they are dropped as they arrive, so a slow encoder costs frames but never memory.
     // The writer may be waiting for sound to go with the pictures: the sound which waits is given meanwhile.
-    for (int waited = 0; writing && !_input.readyForMoreMediaData && waited < kEncoderWaitMilliseconds; waited++)
+    for (int waited = 0; writing && !_input.readyForMoreMediaData && waited < kEncoderMaxPolls; waited++)
     {
-        [self writeWaitingSound];
-        usleep(1000);
+        if (waited % 4 == 0)
+        {
+            [self writeWaitingSound];
+        }
+        usleep(kEncoderPollMicroseconds);
         writing = _writer.status == AVAssetWriterStatusWriting;
     }
     if (writing && _input.readyForMoreMediaData)
@@ -784,13 +828,13 @@ static NSError *RecorderError(NSString *description)
     {
         [_writer cancelWriting];
     }
-    _writer = nil;
-    _input = nil;
-    _adaptor = nil;
-    [self forgetPool];
     [self forgetSound];
     // Frames still on their way belong to this recording: another can start once they have left
     dispatch_group_notify(_framesInFlight, _queue, ^{
+        self->_writer = nil;
+        self->_input = nil;
+        self->_adaptor = nil;
+        [self forgetPool];
         os_unfair_lock_lock(&self->_lock);
         self->_finishing = NO;
         os_unfair_lock_unlock(&self->_lock);

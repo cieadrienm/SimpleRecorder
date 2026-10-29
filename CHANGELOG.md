@@ -3,6 +3,20 @@ Changelog
 
 The version is `VERSION` in `Scripts/bundle.sh`; each release is tagged `vX.Y` in git.
 
+0.9.4 — 2026-10-29
+------------------
+
+- Ultra-smooth frame pacing at 30, 60, and 120 fps (`120` added to the Frame rate picker): phase-locked hysteresis in `FramePacer` prevents slot skips and drops when a source's arrival phase sits near a half-frame boundary, and automatic cadence regularization removes Mach callback wake-up jitter when recording with *Same as source* (`fps = 0`).
+- Immediate GPU texture snapshot on a dedicated `QOS_CLASS_USER_INTERACTIVE` render queue (`_renderQueue`) decoupled from `AVAssetWriter` and audio conversion, so shared Syphon `IOSurface` frames are copied before the sender draws the next frame.
+- Hardware VideoToolbox real-time encoding optimizations (`kVTCompressionPropertyKey_RealTime`, `AVVideoProfileLevelH264HighAutoLevel`, 120 fps hardware rate preparation when uncapped, pre-warmed `CVPixelBufferPool`, 8 in-flight frames during recording, and `MTLLoadActionDontCare` for full-frame copies).
+
+0.9.3 — 2026-10-29
+------------------
+
+- Button and menu command (`⇧⌘O`) to open the last recorded movie with Finder's default application.
+- Option to show or hide the right-hand settings sidebar (`⌥⌘I`), persisted across launches.
+- Dedicated Settings panel (`⌘,`) for interface language, performance mode, right sidebar visibility, and automatic update checks.
+
 0.9.2 — 2026-10-25
 ------------------
 
