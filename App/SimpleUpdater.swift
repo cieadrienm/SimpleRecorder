@@ -143,7 +143,7 @@ final class SimpleUpdater: ObservableObject {
                   !plistVersion.isEmpty, !plistVersion.hasPrefix("@") {
             self.currentVersion = Self.normalizeVersion(plistVersion)
         } else {
-            self.currentVersion = "0.9.1"
+            self.currentVersion = "0.9.5"
         }
 
         if let currentBuild {
