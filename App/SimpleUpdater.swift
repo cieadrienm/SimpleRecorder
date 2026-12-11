@@ -330,26 +330,27 @@ final class SimpleUpdater: ObservableObject {
             state = .downloading(0.85)
 
             let expectedHash = release.sha256.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if !expectedHash.isEmpty {
-                let actualHash = Self.sha256Hex(of: zipData)
-                guard actualHash == expectedHash else {
-                    throw UpdaterError.checksumMismatch(expected: expectedHash, actual: actualHash)
-                }
-            }
-
-            try zipData.write(to: zipURL, options: .atomic)
+            let currentAppURL = self.currentAppURL
             state = .downloading(1.0)
             state = .installing
 
             let extractDir = tempDir.appendingPathComponent("extracted", isDirectory: true)
-            try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
-            try Self.extractZip(at: zipURL, to: extractDir)
-
-            guard let newAppURL = Self.findAppBundle(in: extractDir) else {
-                throw UpdaterError.appBundleNotFound
-            }
-
-            try Self.verifyCodeSignature(of: newAppURL, matchingCurrentApp: currentAppURL)
+            let newAppURL: URL = try await Task.detached(priority: .userInitiated) {
+                if !expectedHash.isEmpty {
+                    let actualHash = Self.sha256Hex(of: zipData)
+                    guard actualHash == expectedHash else {
+                        throw UpdaterError.checksumMismatch(expected: expectedHash, actual: actualHash)
+                    }
+                }
+                try zipData.write(to: zipURL, options: .atomic)
+                try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
+                try Self.extractZip(at: zipURL, to: extractDir)
+                guard let appURL = Self.findAppBundle(in: extractDir) else {
+                    throw UpdaterError.appBundleNotFound
+                }
+                try Self.verifyCodeSignature(of: appURL, matchingCurrentApp: currentAppURL)
+                return appURL
+            }.value
 
             let destinationURL = Self.resolveDestinationAppURL(from: currentAppURL)
             if let installerHandler {
@@ -574,11 +575,11 @@ final class SimpleUpdater: ObservableObject {
 
     // MARK: - Crypto, Archive & Code Signing Helpers
 
-    static func sha256Hex(of data: Data) -> String {
+    nonisolated static func sha256Hex(of data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    static func extractZip(at zipURL: URL, to destinationDir: URL) throws {
+    nonisolated static func extractZip(at zipURL: URL, to destinationDir: URL) throws {
         let result = try runProcess(
             executableURL: URL(fileURLWithPath: "/usr/bin/ditto"),
             arguments: ["-x", "-k", zipURL.path, destinationDir.path]
@@ -588,7 +589,7 @@ final class SimpleUpdater: ObservableObject {
         }
     }
 
-    static func findAppBundle(in directory: URL) -> URL? {
+    nonisolated static func findAppBundle(in directory: URL) -> URL? {
         let fm = FileManager.default
         if let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]),
            let direct = items.first(where: { $0.pathExtension.lowercased() == "app" }) {
@@ -609,7 +610,7 @@ final class SimpleUpdater: ObservableObject {
         return nil
     }
 
-    static func verifyCodeSignature(of newAppURL: URL, matchingCurrentApp currentAppURL: URL) throws {
+    nonisolated static func verifyCodeSignature(of newAppURL: URL, matchingCurrentApp currentAppURL: URL) throws {
         let verifyResult = try runProcess(
             executableURL: URL(fileURLWithPath: "/usr/bin/codesign"),
             arguments: ["--verify", "--deep", "--strict", newAppURL.path]
@@ -628,7 +629,7 @@ final class SimpleUpdater: ObservableObject {
         }
     }
 
-    static func teamIdentifier(forAppAt appURL: URL) -> String? {
+    nonisolated static func teamIdentifier(forAppAt appURL: URL) -> String? {
         guard let result = try? runProcess(
             executableURL: URL(fileURLWithPath: "/usr/bin/codesign"),
             arguments: ["-dv", appURL.path]
@@ -708,7 +709,7 @@ final class SimpleUpdater: ObservableObject {
         let stderr: String
     }
 
-    private static func runProcess(executableURL: URL, arguments: [String]) throws -> ProcessResult {
+    private nonisolated static func runProcess(executableURL: URL, arguments: [String]) throws -> ProcessResult {
         let process = Process()
         process.executableURL = executableURL
         process.arguments = arguments
@@ -717,9 +718,17 @@ final class SimpleUpdater: ObservableObject {
         process.standardOutput = outPipe
         process.standardError = errPipe
         try process.run()
-        process.waitUntilExit()
-        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+        // Drain both pipes concurrently before waitUntilExit() to prevent >64 KB pipe buffer deadlocks.
+        let group = DispatchGroup()
+        var outData = Data()
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
         let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+        group.wait()
+        process.waitUntilExit()
         return ProcessResult(
             exitCode: process.terminationStatus,
             stdout: String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
@@ -744,6 +753,7 @@ struct UpdateSheetView: View {
                         .foregroundStyle(Theme.text)
                     Text(L("Version actuelle : v\(updater.currentVersion)", "Current version: v\(updater.currentVersion)"))
                         .font(Theme.mono(11))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.textDim)
                 }
                 Spacer()
@@ -802,6 +812,7 @@ struct UpdateSheetView: View {
                         .foregroundStyle(Theme.text)
                     Text(L("SimpleRecorder est à jour (v\(version)).", "SimpleRecorder is up to date (v\(version))."))
                         .font(.system(size: 11.5))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.textDim)
                 }
             }
@@ -815,6 +826,7 @@ struct UpdateSheetView: View {
                         .foregroundStyle(Theme.accent)
                     Text(L("Nouvelle version disponible : v\(release.version)", "New version available: v\(release.version)"))
                         .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.text)
                 }
 
@@ -878,35 +890,43 @@ struct UpdateSheetView: View {
             Button(L("Plus tard", "Later")) {
                 close()
             }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel(L("Reporter la mise à jour", "Postpone update"))
             Button(L("Installer et relancer", "Install and Relaunch")) {
                 updater.downloadAndInstall(release)
             }
             .keyboardShortcut(.defaultAction)
+            .accessibilityLabel(L("Télécharger et installer la mise à jour", "Download and install update"))
 
         case .failed:
             Button(L("Réessayer", "Retry")) {
                 updater.checkForUpdates(silent: false)
             }
+            .accessibilityLabel(L("Vérifier à nouveau les mises à jour", "Check for updates again"))
             Button(L("Fermer", "Close")) {
                 close()
             }
-            .keyboardShortcut(.defaultAction)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update window"))
 
         case .downloading, .installing:
             Button(L("Fermer", "Close")) {
                 close()
             }
             .disabled(true)
+            .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update window"))
 
         default:
             Button(L("Rechercher à nouveau", "Check Again")) {
                 updater.checkForUpdates(silent: false)
             }
             .disabled(updater.state == .checking)
+            .accessibilityLabel(L("Rechercher des mises à jour", "Check for updates"))
             Button("OK") {
                 close()
             }
-            .keyboardShortcut(.defaultAction)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel(L("Fermer la fenêtre de mise à jour", "Close update window"))
         }
     }
 }

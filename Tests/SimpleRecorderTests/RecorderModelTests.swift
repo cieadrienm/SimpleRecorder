@@ -621,7 +621,12 @@ final class RecorderModelTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let mcpURL = repoRoot.appendingPathComponent(".build/debug/simple-recorder-mcp")
+        #if DEBUG
+        let configDir = "debug"
+        #else
+        let configDir = "release"
+        #endif
+        let mcpURL = repoRoot.appendingPathComponent(".build/\(configDir)/simple-recorder-mcp")
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: mcpURL.path), "simple-recorder-mcp not built")
 
         let process = Process()
@@ -653,6 +658,8 @@ final class RecorderModelTests: XCTestCase {
 
         let initResp = lines[0]["result"] as? [String: Any]
         XCTAssertEqual((initResp?["serverInfo"] as? [String: Any])?["name"] as? String, "simple-recorder")
+        XCTAssertEqual((initResp?["serverInfo"] as? [String: Any])?["version"] as? String, RecorderCLI.fallbackVersion)
+        XCTAssertTrue(RecorderCLI.versionLine().contains("v\(RecorderCLI.fallbackVersion)"), RecorderCLI.versionLine())
 
         let toolsResp = (lines[1]["result"] as? [String: Any])?["tools"] as? [[String: Any]]
         let toolNames = Set(toolsResp?.compactMap { $0["name"] as? String } ?? [])

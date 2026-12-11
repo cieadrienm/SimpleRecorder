@@ -470,7 +470,7 @@ struct SimpleRecorderIconView: View {
     let size: CGFloat
 
     var body: some View {
-        Canvas { context, canvasSize in
+        Canvas(rendersAsynchronously: true) { context, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 1024
             func pt(_ x: CGFloat, _ yTopDown: CGFloat) -> CGPoint {
                 CGPoint(x: x * s, y: yTopDown * s)

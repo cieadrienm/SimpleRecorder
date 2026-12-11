@@ -69,6 +69,8 @@ enum RecorderCLI {
         }
     }
 
+    static let fallbackVersion = "0.9.5"
+
     static func versionLine() -> String {
         let isBundle = Bundle.main.bundleURL.pathExtension == "app"
         let version: String = {
@@ -77,7 +79,7 @@ enum RecorderCLI {
                !v.isEmpty, !v.hasPrefix("@") {
                 return "v\(v)"
             }
-            return "dev"
+            return "v\(fallbackVersion)"
         }()
         let build: String? = isBundle
             ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap {

@@ -6,6 +6,9 @@ The version is `VERSION` in `Scripts/bundle.sh`; each release is tagged `vX.Y` i
 Unreleased
 ----------
 
+- **Pass 4 `SimpleUpdater` hardening, version parity & async `Canvas`**:
+  - Moved SHA-256, archive write, `ditto` extraction, and `codesign` verification off `@MainActor` (`Task.detached`) and drained stdout/stderr concurrently before `waitUntilExit()` in `SimpleUpdater` (zero UI stalls and zero >64 KB pipe deadlocks).
+  - Replaced `"dev"` fallback in unbundled CLI `--version` (`RecorderCLI.versionLine()`) and `simple-recorder-mcp` `serverInfo.version` with `"0.9.5"` (matching `Scripts/bundle.sh`), upgraded `SimpleRecorderIconView` to `Canvas(rendersAsynchronously: true)`, and added `Esc` (`.cancelAction`), `.monospacedDigit()`, and bilingual `.accessibilityLabel(...)` to `UpdateSheetView`.
 - **Pass 3 deep craft, concurrency hardening & UI/UX polish**:
   - Disambiguated colliding sanitized source filenames (`Cam/1`, `Cam:1`, `Cam-1`) case-insensitively inside `Take.urlsForName:` so multi-source takes never fail on filename collisions, and guarded empty take names from producing a hidden `.mov` crash.
   - Eliminated the `MovieRecorder` `dispatch_group_enter` unlock race in `appendTexture:flipped:atTime:`, guarded oversized sound-tail trimming against `NSUInteger` underflow, prevented unconverted non-48 kHz sound appends when `AVAudioConverter` creation fails, and broke out of zero-frame `HaveData` conversion loops.

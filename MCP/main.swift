@@ -436,9 +436,16 @@ while let line = readLine(strippingNewline: true) {
     var result: [String: Any]?
     switch method {
     case "initialize":
+        let mcpVersion: String = {
+            if let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+               !v.isEmpty, !v.hasPrefix("@") {
+                return v
+            }
+            return "0.9.5"
+        }()
         result = ["protocolVersion": params["protocolVersion"] as? String ?? "2024-11-05",
                   "capabilities": ["tools": [:] as [String: Any]],
-                  "serverInfo": ["name": "simple-recorder", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"],
+                  "serverInfo": ["name": "simple-recorder", "version": mcpVersion],
                   "instructions": "Controls the SimpleRecorder app, which records several Syphon and NDI sources at once: each to its own movie file, all assembled in one movie "
                     + "(side by side, stacked, mosaic), or both. "
                     + "Call recorder_status first to see the sources and settings; recorder_configure chooses the sources; recorder_start and recorder_stop record."]
