@@ -299,9 +299,9 @@ static NSError *TakeError(NSString *description)
     {
         problem = @"No source is selected";
     }
-    if (problem == nil && (![[NSFileManager defaultManager] fileExistsAtPath:folder.path isDirectory:&isFolder] || !isFolder))
+    if (problem == nil && (folder.path.length == 0 || ![[NSFileManager defaultManager] fileExistsAtPath:folder.path isDirectory:&isFolder] || !isFolder))
     {
-        problem = [NSString stringWithFormat:@"The folder \u201C%@\u201D does not exist", folder.path];
+        problem = [NSString stringWithFormat:@"The folder \u201C%@\u201D does not exist", folder.path ?: @""];
     }
     if (problem)
     {

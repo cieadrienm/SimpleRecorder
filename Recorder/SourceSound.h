@@ -58,8 +58,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly) NSUInteger frameCount;     // samples in each channel
 @property (readonly) const float *samples;      // frameCount × 2 floats
 @property (readonly) NSTimeInterval duration;
-// The frames from one index on (nil if none is left): for the timeline, which leaves samples out
+// The frames from one index on (nil if none is left): for the timeline, which leaves samples out. When crossfade is
+// positive, the first crossfade frames are blended from the start of this piece so that a soft cut has no step.
 - (nullable SourceSound *)soundFromFrame:(NSUInteger)frame;
+- (nullable SourceSound *)soundFromFrame:(NSUInteger)frame crossfadingFrames:(NSUInteger)crossfade;
 @end
 
 NS_ASSUME_NONNULL_END

@@ -49,6 +49,36 @@ struct StatusBar: View {
                 Text(model.failure).foregroundStyle(Theme.record).lineLimit(1)
             }
             Text(summary)
+                .fixedSize()
+            Rectangle()
+                .fill(Theme.separator)
+                .frame(width: 1, height: 12)
+            Button {
+                HelpWindowController.shared.show(version: model.version)
+            } label: {
+                Text(L("? aide", "? help"))
+                    .foregroundStyle(Theme.textFaint)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(L("Ouvrir le guide d’aide (\u{2318}?)", "Open Help guide (\u{2318}?)"))
+            Button {
+                ShortcutsWindowController.shared.show(version: model.version)
+            } label: {
+                Text(L("\u{2318}/ raccourcis", "\u{2318}/ shortcuts"))
+                    .foregroundStyle(Theme.textFaint)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(L("Afficher les raccourcis clavier (\u{2318}/)", "Show keyboard shortcuts (\u{2318}/)"))
+            Text(model.version == "dev" ? "dev" : "v\(model.version)")
+                .fixedSize()
+                .help(L("À propos de SimpleRecorder", "About SimpleRecorder"))
+                .onTapGesture {
+                    AboutWindowController.shared.show(model: model) {
+                        HelpWindowController.shared.show(version: model.version)
+                    }
+                }
             if case .updateAvailable(let rel) = model.updater.state {
                 Button {
                     model.updater.isUpdateSheetPresented = true
@@ -61,15 +91,9 @@ struct StatusBar: View {
                         .background(Capsule().fill(Theme.accent))
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
                 .help(L("Une mise à jour est disponible", "An update is available"))
             }
-            Text(model.version == "dev" ? "dev" : "v\(model.version)")
-                .help(L("À propos de SimpleRecorder", "About SimpleRecorder"))
-                .onTapGesture {
-                    AboutWindowController.shared.show(model: model) {
-                        HelpWindowController.shared.show(version: model.version)
-                    }
-                }
         }
         .font(Theme.mono(10))
         .foregroundStyle(Theme.textFaint)

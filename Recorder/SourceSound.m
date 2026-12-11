@@ -28,6 +28,7 @@
  */
 
 #import "SourceSound.h"
+#import <math.h>
 
 static BOOL IsUsableRate(double sampleRate)
 {
@@ -134,6 +135,11 @@ static BOOL IsUsableFrameCount(NSUInteger frameCount)
 
 - (SourceSound *)soundFromFrame:(NSUInteger)frame
 {
+    return [self soundFromFrame:frame crossfadingFrames:0];
+}
+
+- (SourceSound *)soundFromFrame:(NSUInteger)frame crossfadingFrames:(NSUInteger)crossfade
+{
     if (frame >= _frameCount)
     {
         return nil;
@@ -142,9 +148,30 @@ static BOOL IsUsableFrameCount(NSUInteger frameCount)
     {
         return self;
     }
-    return [SourceSound soundWithInterleavedStereoSamples:_buffer + frame * 2
-                                               frameCount:_frameCount - frame
-                                               sampleRate:_sampleRate];
+    NSUInteger kept = _frameCount - frame;
+    NSUInteger fade = MIN(crossfade, MIN(frame, kept));
+    if (fade == 0)
+    {
+        return [SourceSound soundWithInterleavedStereoSamples:_buffer + frame * 2
+                                                   frameCount:kept
+                                                   sampleRate:_sampleRate];
+    }
+    float *buffer = malloc(kept * 2 * sizeof(float));
+    if (buffer == NULL)
+    {
+        return nil;
+    }
+    memcpy(buffer, _buffer + frame * 2, kept * 2 * sizeof(float));
+    // Raised-cosine blend from the frames at the start of this piece (which follow the previous piece without a break)
+    // into the frames after the cut, so that trimming a small drift never clicks
+    for (NSUInteger i = 0; i < fade; i++)
+    {
+        float weight = 0.5f - 0.5f * cosf((float)M_PI * (float)(i + 1) / (float)(fade + 1));
+        float beforeWeight = 1.0f - weight;
+        buffer[i * 2] = beforeWeight * _buffer[i * 2] + weight * buffer[i * 2];
+        buffer[i * 2 + 1] = beforeWeight * _buffer[i * 2 + 1] + weight * buffer[i * 2 + 1];
+    }
+    return [[SourceSound alloc] initWithBuffer:buffer frameCount:kept sampleRate:_sampleRate];
 }
 
 @end

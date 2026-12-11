@@ -38,6 +38,10 @@ struct SimpleRecorderApp: App {
 
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
+    init() {
+        RecorderCLI.handleIfRequested()
+    }
+
     var body: some Scene {
         Window(Self.name, id: "main") {
             ContentView(model: delegate.model)
@@ -99,7 +103,11 @@ struct ViewMenuCommands: View {
     @ObservedObject var model: RecorderModel
 
     var body: some View {
-        Button(model.showInspector ? L("Masquer la barre latérale de droite", "Hide Right Sidebar") : L("Afficher la barre latérale de droite", "Show Right Sidebar")) {
+        Button(model.showSources ? L("Masquer la barre des sources", "Hide Sources Sidebar") : L("Afficher la barre des sources", "Show Sources Sidebar")) {
+            model.toggleSources()
+        }
+        .keyboardShortcut("s", modifiers: [.command, .option])
+        Button(model.showInspector ? L("Masquer la barre de réglages", "Hide Settings Sidebar") : L("Afficher la barre de réglages", "Show Settings Sidebar")) {
             model.toggleInspector()
         }
         .keyboardShortcut("i", modifiers: [.command, .option])
@@ -114,6 +122,10 @@ struct HelpMenuCommands: View {
             HelpWindowController.shared.show(version: model.version)
         }
         .keyboardShortcut("?", modifiers: .command)
+        Button(L("Raccourcis clavier", "Keyboard Shortcuts")) {
+            ShortcutsWindowController.shared.show(version: model.version)
+        }
+        .keyboardShortcut("/", modifiers: .command)
         Divider()
         Button(L("Enregistrement & dispositions", "Recording & Layouts")) {
             HelpWindowController.shared.show(section: "dispositions", version: model.version)
@@ -134,7 +146,7 @@ struct HelpMenuCommands: View {
     }
 }
 
-/// File ▸ Start Recording, which says Stop Recording while a recording is in progress, and Open Last Recorded Movie.
+/// File ▸ Start Recording, which says Stop Recording while a recording is in progress, Open Last Recorded Movie, and Presets.
 struct RecordCommand: View {
     @ObservedObject var model: RecorderModel
 
@@ -147,6 +159,29 @@ struct RecordCommand: View {
         }
         .keyboardShortcut("o", modifiers: [.command, .shift])
         .disabled(!model.canOpenLastFile)
+        Divider()
+        Button(L("Enregistrer le préréglage…", "Save Preset…")) {
+            model.beginNamingPreset()
+        }
+        .keyboardShortcut("s", modifiers: [.command, .shift])
+        Menu(L("Préréglages", "Presets")) {
+            if model.presets.isEmpty {
+                Text(L("Aucun préréglage enregistré", "No saved presets"))
+            } else {
+                ForEach(model.presets) { preset in
+                    Button {
+                        model.applyPreset(named: preset.name)
+                    } label: {
+                        if model.activePreset == preset.name {
+                            Text("✓ \(preset.name)")
+                        } else {
+                            Text(preset.name)
+                        }
+                    }
+                }
+            }
+        }
+        .disabled(model.presets.isEmpty || model.isRecording)
     }
 }
 

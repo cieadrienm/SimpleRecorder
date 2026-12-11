@@ -32,13 +32,19 @@ import SwiftUI
 /// One dark palette, the one of OSCScore.
 enum Theme {
     static let background = Color(hex: 0x111317)
+    static let header = Color(hex: 0x14171C)
     static let panel = Color(hex: 0x16191E)
+    static let lane = Color(hex: 0x1A1E26)
+    static let laneSelected = Color(hex: 0x1F2530)
     static let field = Color(hex: 0x1F2530)
+    static let grid = Color(hex: 0x252B36)
     static let separator = Color(hex: 0x0B0C0F)
     static let text = Color(hex: 0xE6E8EC)
     static let textDim = Color(hex: 0x8A919E)
     static let textFaint = Color(hex: 0x565D6A)
     static let accent = Color(hex: 0xFFB454)
+    static let cyan = Color(hex: 0x5CE1E6)
+    static let blue = Color(hex: 0x7AA2F7)
     static let record = Color(hex: 0xFF5C57)
     static let online = Color(hex: 0x9ECE6A)
 

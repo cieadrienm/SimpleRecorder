@@ -38,7 +38,11 @@ struct ContentView: View {
         VStack(spacing: 1) {
             TakeBar(model: model)
             HStack(spacing: 1) {
-                SourcesSidebar(model: model).frame(width: 230)
+                if model.showSources {
+                    SourcesSidebar(model: model)
+                        .frame(width: 230)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
                 MonitorView(model: model)
                 if model.showInspector {
                     InspectorView(model: model)
@@ -47,6 +51,7 @@ struct ContentView: View {
                 }
             }
             .clipped()
+            .animation(.spring(duration: 0.22, bounce: 0.0), value: model.showSources)
             .animation(.spring(duration: 0.22, bounce: 0.0), value: model.showInspector)
             StatusBar(model: model)
         }

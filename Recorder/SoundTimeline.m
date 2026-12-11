@@ -42,6 +42,8 @@ static const double HardTolerance = 0.1;
 static const double SoftTolerance = 0.02;
 // The time constant of the smoothed error, in seconds of sound
 static const double TimeConstant = 2.0;
+// The crossfade across a soft cut, in seconds: short enough not to be heard as a double sound, long enough not to click
+static const double SoftCutCrossfade = 0.003;
 // The longest piece of silence given at once, in seconds
 static const double LongestSilence = 10.0;
 // The farthest from the stream's end a piece may be placed, in seconds: beyond it the time given is taken as wrong
@@ -128,7 +130,8 @@ static const double Reach = 24 * 3600.0;
     // The correction to make: the error itself, or its smoothed value once it is steady
     long long correction = 0;
     BOOL wasAnchored = _anchored;
-    if (!_anchored || llabs(error) > llround(HardTolerance * _rate))
+    BOOL hardCorrection = !_anchored || llabs(error) > llround(HardTolerance * _rate);
+    if (hardCorrection)
     {
         _anchored = YES;
         correction = error;
@@ -180,7 +183,8 @@ static const double Reach = 24 * 3600.0;
         }
         _leftOut += overlap;
         _written += frameCount - overlap;
-        return @[[sound soundFromFrame:(NSUInteger)overlap]];
+        NSUInteger crossfade = hardCorrection ? 0 : (NSUInteger)llround(SoftCutCrossfade * _rate);
+        return @[[sound soundFromFrame:(NSUInteger)overlap crossfadingFrames:crossfade]];
     }
     _written += frameCount;
     return @[sound];

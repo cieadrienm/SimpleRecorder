@@ -3,6 +3,19 @@ Changelog
 
 The version is `VERSION` in `Scripts/bundle.sh`; each release is tagged `vX.Y` in git.
 
+Unreleased
+----------
+
+- **Pass 2 hardening & compact layout**:
+  - Replaced destructive `SimpleUpdater` replacement script with atomic `$STAGED`/`$BACKUP` rollback (`makeSwapScript()`, bounded PID wait, automatic restore on failed `mv`) and upgraded `isNewerVersion` to SemVer 2.0 pre-release precedence (`1.0.0 > 1.0.0-beta.1`).
+  - Hardened `simple-recorder-mcp` JSON-RPC stdio server to return `-32700 Parse error` on malformed JSON and guard `JSONSerialization.isValidJSONObject` against non-finite values (covered by end-to-end stdio integration test).
+  - Made `TakeBar` responsive (`ViewThatFits`) for compact `1024×680` windows (`--view compact`), added `SourceSound` crossfade boundary tests and corrupted Presets UserDefaults recovery test.
+- **OSC & Core hardening**: refuse non-finite (`NaN` / `±Inf`) numeric OSC arguments (`/record`, `/performance`, `/fps`, `/bitrate`, `/gap`, `/width`, `/height`), refuse empty `/folder` paths via OSC and direct setter, guard nil Metal command buffer/encoder in `MovieRecorder` so `finishAtTime:` never deadlocks, reject boolean/non-finite numbers in `simple-recorder-mcp`, and move disk-space queries off `@MainActor` onto a background utility queue.
+- **SimpleFamily UI/UX & CLI compliance**:
+  - Upgraded `AboutView` to canonical `650×475` layout (zero footer truncation in FR/EN, 72 pt icon, `POINTS FORTS` / `HIGHLIGHTS`, clickable underlined amber `cie Adrien M (adrien-m.net)` link, GPL v3+ & zero telemetry + Syphon/NDI credits, amber `↑ MAJ` CTA, and prevented `xctest` bundle metadata from leaking into `buildDateLabel`).
+  - Added dedicated two-column `ShortcutsView` (`⌘/`) accessible from Help menu and `StatusBar`, aligned `StatusBar` right-hand order (`? aide`, `⌘/ raccourcis`, version, `↑ MAJ`), added collapsible left Sources sidebar (`⌥⌘S` with `0.22 s` spring animation), reordered `PreferencesView` per G63, and removed remaining vouvoiement in French copy.
+  - Added `--version`/`-v`, bilingual `--help`/`-h`, `--self-test`, and `--snapshot <png> [--view window|about|shortcuts|settings]` CLI flags (`App/Snapshot.swift`), plus `NSHumanReadableCopyright` and `Resources/{fr,en}.lproj`.
+
 0.9.4 — 2026-10-29
 ------------------
 

@@ -178,7 +178,7 @@ Checking without looking at the screen
 Licence
 -------
 
-SimpleRecorder, and everything added to this repository since it was forked from Syphon's Simple apps, is Copyright © 2026 Adrien Mondot, cie Adrien M. It is free software under the GNU General Public License, version 3 or (at your option) any later version: see [`LICENSE`](LICENSE).
+SimpleRecorder, and everything added to this repository since it was forked from Syphon's Simple apps, is Copyright © 2026 Adrien Mondot, [cie Adrien M](https://adrien-m.net/software). It is free software under the GNU General Public License, version 3 or (at your option) any later version: see [`LICENSE`](LICENSE).
 
 The code of Syphon's original Simple Client and Simple Server is Copyright 2010-2011 bangnoise (Tom Butterworth) & vade (Anton Marini) and their contributors, and keeps its BSD licence, in [`License.txt`](License.txt). The NDI headers in `ThirdParty/NDI/include` keep their MIT notice (see `ThirdParty/NDI/README.md`).
 

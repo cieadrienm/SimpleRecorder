@@ -64,6 +64,24 @@ final class RecorderModel: ObservableObject {
         var kind: String
     }
 
+    /// A named snapshot of the recorder's sources, movie settings, assembled layout, and destination
+    struct Preset: Codable, Equatable, Identifiable {
+        var id: String { name }
+        var name: String
+        var sources: [String]
+        var output: String
+        var codec: String
+        var fps: Double
+        var bitrate: Double
+        var sound: String
+        var layout: String
+        var width: Int
+        var height: Int
+        var gap: Int
+        var folder: String
+        var fileName: String
+    }
+
     let controller: RecorderController
     /// Why NDI is off, for the status bar's tool tip (the library knows; the views do not touch it)
     let ndiOffReason: String
@@ -121,10 +139,22 @@ final class RecorderModel: ObservableObject {
     @Published private(set) var language: AppLanguage = AppLanguage.current
     /// The path of the last finished movie (the assembled movie if the take had one, otherwise the first source's movie)
     @Published private(set) var lastFile = ""
+    /// Whether the left-hand sources sidebar (`SourcesSidebar`) is visible
+    @Published private(set) var showSources = true
     /// Whether the right-hand settings sidebar (`InspectorView`) is visible
     @Published private(set) var showInspector = true
+    /// Saved presets, persisted in UserDefaults
+    @Published private(set) var presets: [Preset] = []
+    /// Whether the inline preset naming field is open in the inspector
+    @Published var isNamingPreset = false
+    /// The name being typed for a new or updated preset
+    @Published var presetNameDraft = ""
+    /// The name of the last preset saved or applied, preferred when several presets match the current state
+    private var lastSelectedPreset: String?
 
+    static let showSourcesDefaultsKey = "RecorderShowSources"
     static let showInspectorDefaultsKey = "RecorderShowInspector"
+    static let presetsDefaultsKey = "RecorderPresets"
 
     var isRecording: Bool { state != "idle" }
     /// Whether the last recorded movie can be opened now
@@ -182,6 +212,7 @@ final class RecorderModel: ObservableObject {
     private var languageObserver: NSObjectProtocol?
     private var updaterCancellable: AnyCancellable?
     private var lastSpaceCheck = Date.distantPast
+    private var isCheckingSpace = false
 
     init(
         controller: RecorderController,
@@ -198,10 +229,19 @@ final class RecorderModel: ObservableObject {
         self.defaults = defaults
         self.openFileHandler = openFile
         self.language = AppLanguage.current
+        if let defaults, defaults.object(forKey: Self.showSourcesDefaultsKey) != nil {
+            self.showSources = defaults.bool(forKey: Self.showSourcesDefaultsKey)
+        } else {
+            self.showSources = true
+        }
         if let defaults, defaults.object(forKey: Self.showInspectorDefaultsKey) != nil {
             self.showInspector = defaults.bool(forKey: Self.showInspectorDefaultsKey)
         } else {
             self.showInspector = true
+        }
+        if let data = defaults?.data(forKey: Self.presetsDefaultsKey),
+           let decoded = try? JSONDecoder().decode([Preset].self, from: data) {
+            self.presets = decoded
         }
         lastErrorCount = controller.errorCount
         updaterCancellable = self.updater.objectWillChange.sink { [weak self] _ in
@@ -307,10 +347,22 @@ final class RecorderModel: ObservableObject {
     }
 
     private func checkSpace() {
-        guard Date().timeIntervalSince(lastSpaceCheck) > 2 else { return }
+        guard !isCheckingSpace, Date().timeIntervalSince(lastSpaceCheck) > 2 else { return }
         lastSpaceCheck = Date()
-        let values = try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        set(\.freeSpace, values?.volumeAvailableCapacityForImportantUsage)
+        let path = folder
+        guard !path.isEmpty else { return }
+        isCheckingSpace = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            let capacity = values?.volumeAvailableCapacityForImportantUsage
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isCheckingSpace = false
+                if self.folder == path {
+                    self.set(\.freeSpace, capacity)
+                }
+            }
+        }
     }
 
     // MARK: What the window asks
@@ -359,6 +411,18 @@ final class RecorderModel: ObservableObject {
         return openFileHandler(url)
     }
 
+    /// Shows or hides the left-hand sources sidebar (`SourcesSidebar`)
+    func setShowSources(_ show: Bool) {
+        if showSources != show {
+            showSources = show
+        }
+        defaults?.set(show, forKey: Self.showSourcesDefaultsKey)
+    }
+
+    func toggleSources() {
+        setShowSources(!showSources)
+    }
+
     /// Shows or hides the right-hand settings sidebar (`InspectorView`)
     func setShowInspector(_ show: Bool) {
         if showInspector != show {
@@ -369,5 +433,108 @@ final class RecorderModel: ObservableObject {
 
     func toggleInspector() {
         setShowInspector(!showInspector)
+    }
+
+    // MARK: Presets
+
+    /// Snapshot of the current settings under `name`
+    func currentPreset(named name: String) -> Preset {
+        Preset(
+            name: name,
+            sources: places.map(\.title),
+            output: output,
+            codec: codec,
+            fps: fps,
+            bitrate: bitrate,
+            sound: sound,
+            layout: layout,
+            width: width,
+            height: height,
+            gap: gap,
+            folder: folder,
+            fileName: self.name
+        )
+    }
+
+    /// Whether `preset` has the exact settings currently in use
+    func matchesCurrentSettings(_ preset: Preset) -> Bool {
+        let current = currentPreset(named: preset.name)
+        return current == preset
+    }
+
+    /// The name of the preset whose settings match what is currently in use, or nil if modified
+    var activePreset: String? {
+        if let last = lastSelectedPreset,
+           let preset = presets.first(where: { $0.name == last }),
+           matchesCurrentSettings(preset) {
+            return preset.name
+        }
+        return presets.first(where: { matchesCurrentSettings($0) })?.name
+    }
+
+    /// Opens the inline field to name and save a preset, showing the inspector if it was hidden
+    func beginNamingPreset() {
+        if !showInspector {
+            setShowInspector(true)
+        }
+        presetNameDraft = activePreset ?? lastSelectedPreset ?? ""
+        isNamingPreset = true
+    }
+
+    /// Saves the current settings under `rawName` (updating an existing preset of that name, or appending a new one)
+    @discardableResult
+    func savePreset(named rawName: String) -> Bool {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let preset = currentPreset(named: trimmed)
+        if let index = presets.firstIndex(where: { $0.name == trimmed }) {
+            presets[index] = preset
+        } else {
+            presets.append(preset)
+        }
+        persistPresets()
+        lastSelectedPreset = trimmed
+        isNamingPreset = false
+        presetNameDraft = ""
+        return true
+    }
+
+    /// Applies the saved preset with `name`. Does nothing while recording.
+    @discardableResult
+    func applyPreset(named name: String) -> Bool {
+        guard !isRecording, let preset = presets.first(where: { $0.name == name }) else { return false }
+        controller.setSourceTitles(preset.sources)
+        controller.output = preset.output
+        controller.codec = preset.codec
+        controller.fps = preset.fps
+        controller.bitrate = preset.bitrate
+        controller.restoreSound(preset.sound)
+        controller.layout = preset.layout
+        controller.width = preset.width
+        controller.height = preset.height
+        controller.gap = preset.gap
+        controller.folder = preset.folder
+        controller.name = preset.fileName
+        lastSelectedPreset = preset.name
+        isNamingPreset = false
+        sync()
+        return true
+    }
+
+    /// Deletes the preset with `name`
+    @discardableResult
+    func deletePreset(named name: String) -> Bool {
+        guard let index = presets.firstIndex(where: { $0.name == name }) else { return false }
+        presets.remove(at: index)
+        if lastSelectedPreset == name {
+            lastSelectedPreset = nil
+        }
+        persistPresets()
+        return true
+    }
+
+    private func persistPresets() {
+        guard let defaults, let data = try? JSONEncoder().encode(presets) else { return }
+        defaults.set(data, forKey: Self.presetsDefaultsKey)
     }
 }

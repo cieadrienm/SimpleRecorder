@@ -269,8 +269,11 @@
         os_unfair_lock_unlock(&_lock);
 
         __weak ComputerSound *weakSelf = self;
+        dispatch_queue_t queue = _queue;
         AudioDeviceIOProcID ioProcID = NULL;
-        status = AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, _queue,
+        // Run on Core Audio's real-time IO thread so copying the hardware buffer never waits for a GCD queue or a lock
+        // held by video encoding; the copied piece is then handed to our high-priority serial queue for delivery.
+        status = AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, NULL,
             ^(const AudioTimeStamp *inNow, const AudioBufferList *inInputData, const AudioTimeStamp *inInputTime,
               AudioBufferList *outOutputData, const AudioTimeStamp *inOutputTime) {
             ComputerSound *strongSelf = weakSelf;
@@ -281,9 +284,9 @@
             os_unfair_lock_lock(&strongSelf->_lock);
             BOOL active = strongSelf->_active;
             BOOL heard = strongSelf->_heardSound;
-            void (^handler)(SourceSound *) = strongSelf->_soundHandler;
+            BOOL hasHandler = strongSelf->_soundHandler != nil;
             os_unfair_lock_unlock(&strongSelf->_lock);
-            if (!active || handler == nil)
+            if (!active || !hasHandler)
             {
                 return;
             }
@@ -301,7 +304,21 @@
                 strongSelf->_heardSound = YES;
                 os_unfair_lock_unlock(&strongSelf->_lock);
             }
-            handler(sound);
+            dispatch_async(queue, ^{
+                ComputerSound * innerSelf = weakSelf;
+                if (innerSelf == nil)
+                {
+                    return;
+                }
+                os_unfair_lock_lock(&innerSelf->_lock);
+                BOOL stillActive = innerSelf->_active;
+                void (^handler)(SourceSound *) = innerSelf->_soundHandler;
+                os_unfair_lock_unlock(&innerSelf->_lock);
+                if (stillActive && handler != nil)
+                {
+                    handler(sound);
+                }
+            });
         });
         if (status != noErr || ioProcID == NULL || AudioDeviceStart(aggregateID, ioProcID) != noErr)
         {

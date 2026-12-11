@@ -265,7 +265,7 @@ final class ViewRenderingTests: XCTestCase {
         recorder.controller.ndiAvailable = true
         spin(0.1)
         let host = NSHostingView(rootView: AboutView(model: model, openHelp: {}, close: {}))
-        host.frame = NSRect(origin: .zero, size: NSSize(width: 580, height: 400))
+        host.frame = NSRect(origin: .zero, size: NSSize(width: 650, height: 475))
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentView = host
@@ -303,7 +303,7 @@ final class ViewRenderingTests: XCTestCase {
         XCTAssertNotEqual(withInspector.tiffRepresentation, withoutInspector.tiffRepresentation)
 
         let host = NSHostingView(rootView: PreferencesView(model: model))
-        host.frame = NSRect(origin: .zero, size: NSSize(width: 480, height: 340))
+        host.frame = NSRect(origin: .zero, size: NSSize(width: 480, height: 390))
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentView = host
@@ -317,5 +317,13 @@ final class ViewRenderingTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent("15-preferences.png"))
         XCTAssertGreaterThan(colours(bitmap), 8)
+
+        // Render with saved presets and the inline preset naming bar open
+        model.setShowInspector(true)
+        model.savePreset(named: "Spectacle 60fps")
+        model.beginNamingPreset()
+        model.presetNameDraft = "Tournée 120fps"
+        let withPresets = try render("16-presets-naming")
+        XCTAssertGreaterThan(colours(withPresets), 8)
     }
 }

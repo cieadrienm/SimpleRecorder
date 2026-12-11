@@ -58,7 +58,7 @@ final class PreferencesWindowController {
             return
         }
         let host = NSHostingView(rootView: PreferencesView(model: model))
-        let size = NSSize(width: 480, height: 340)
+        let size = NSSize(width: 480, height: 390)
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(
             contentRect: host.frame,
@@ -106,37 +106,6 @@ struct PreferencesView: View {
                 .fill(Theme.separator)
                 .frame(height: 1)
 
-            // MARK: Display & Performance
-            Theme.sectionTitle(L("Affichage & Performance", "Display & Performance"))
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(
-                    L("Mode performance", "Performance mode"),
-                    isOn: Binding(get: { model.performance }, set: { model.setPerformance($0) })
-                )
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.text)
-
-                Text(L(
-                    "Pendant l’enregistrement, l’image est affichée dix fois par seconde pour laisser le GPU aux films.",
-                    "While recording, the picture is shown ten times a second, to leave the GPU to the movies."
-                ))
-                .font(.system(size: 10.5))
-                .foregroundStyle(Theme.textFaint)
-                .fixedSize(horizontal: false, vertical: true)
-
-                Toggle(
-                    L("Afficher la barre latérale de droite (\u{2325}\u{2318}I)", "Show right sidebar (\u{2325}\u{2318}I)"),
-                    isOn: Binding(get: { model.showInspector }, set: { model.setShowInspector($0) })
-                )
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.text)
-                .padding(.top, 2)
-            }
-
-            Rectangle()
-                .fill(Theme.separator)
-                .frame(height: 1)
-
             // MARK: Updates
             Theme.sectionTitle(L("Mises à jour", "Updates"))
             HStack(spacing: 12) {
@@ -158,6 +127,44 @@ struct PreferencesView: View {
                     Label(L("Vérifier maintenant…", "Check Now…"), systemImage: "arrow.triangle.2.circlepath")
                 }
                 .controlSize(.small)
+            }
+
+            Rectangle()
+                .fill(Theme.separator)
+                .frame(height: 1)
+
+            // MARK: Display & Performance
+            Theme.sectionTitle(L("Affichage & Performance", "Display & Performance"))
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(
+                    L("Mode performance", "Performance mode"),
+                    isOn: Binding(get: { model.performance }, set: { model.setPerformance($0) })
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text)
+
+                Text(L(
+                    "Pendant l’enregistrement, l’image est affichée dix fois par seconde pour laisser le GPU aux films.",
+                    "While recording, the picture is shown ten times a second, to leave the GPU to the movies."
+                ))
+                .font(.system(size: 10.5))
+                .foregroundStyle(Theme.textFaint)
+                .fixedSize(horizontal: false, vertical: true)
+
+                Toggle(
+                    L("Afficher la barre des sources (\u{2325}\u{2318}S)", "Show sources sidebar (\u{2325}\u{2318}S)"),
+                    isOn: Binding(get: { model.showSources }, set: { model.setShowSources($0) })
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text)
+                .padding(.top, 2)
+
+                Toggle(
+                    L("Afficher la barre de réglages (\u{2325}\u{2318}I)", "Show settings sidebar (\u{2325}\u{2318}I)"),
+                    isOn: Binding(get: { model.showInspector }, set: { model.setShowInspector($0) })
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text)
             }
 
             Rectangle()

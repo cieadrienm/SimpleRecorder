@@ -330,13 +330,13 @@ static NSNumber *NumberFrom(NSArray *arguments)
     id argument = arguments.firstObject;
     if ([argument isKindOfClass:[NSNumber class]])
     {
-        return argument;
+        return isfinite([argument doubleValue]) ? argument : nil;
     }
     if ([argument isKindOfClass:[NSString class]])
     {
         NSScanner *scanner = [NSScanner scannerWithString:argument];
         double value;
-        if ([scanner scanDouble:&value] && scanner.isAtEnd)
+        if ([scanner scanDouble:&value] && scanner.isAtEnd && isfinite(value))
         {
             return @(value);
         }
@@ -582,7 +582,12 @@ static NSString *StringFrom(NSArray *arguments)
 
 - (void)setFolder:(NSString *)folder
 {
-    _folder = [(folder ?: @"").stringByExpandingTildeInPath copy];
+    NSString *trimmed = [(folder ?: @"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0)
+    {
+        return;
+    }
+    _folder = [trimmed.stringByExpandingTildeInPath copy];
     [_defaults setObject:_folder forKey:@"RecorderFolder"];
     [self changed];
 }
@@ -635,6 +640,14 @@ static NSString *StringFrom(NSArray *arguments)
     {
         return;
     }
+    _sound = [choice copy];
+    [_defaults setObject:_sound forKey:@"RecorderSound"];
+    [self changed];
+}
+
+- (void)restoreSound:(NSString *)sound
+{
+    NSString *choice = [self soundChoiceMatching:sound ?: @""] ?: (sound ?: @"");
     _sound = [choice copy];
     [_defaults setObject:_sound forKey:@"RecorderSound"];
     [self changed];
@@ -1314,6 +1327,30 @@ static Layout *MonitorLayout(Layout *layout, LayoutKind kind, NSArray *sizes, NS
     return YES;
 }
 
+- (BOOL)setSourceTitles:(NSArray<NSString *> *)titles
+{
+    if (![self placesCanChange])
+    {
+        return NO;
+    }
+    NSMutableArray<RecorderPlace *> *places = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (NSString *title in titles)
+    {
+        if (![title isKindOfClass:[NSString class]] || title.length == 0 || [seen containsObject:title]
+            || places.count >= RecorderMaximumPlaces)
+        {
+            continue;
+        }
+        [seen addObject:title];
+        NSUInteger existing = [self indexOfPlaceWithTitle:title];
+        RecorderPlace *place = existing != NSNotFound ? self.places[existing] : [[RecorderPlace alloc] initWithTitle:title];
+        [places addObject:place];
+    }
+    [self usePlaces:places];
+    return YES;
+}
+
 // The directory's sources have changed
 - (void)sourcesDidChange
 {
@@ -1827,6 +1864,19 @@ static Layout *MonitorLayout(Layout *layout, LayoutKind kind, NSArray *sizes, NS
     RecorderParameter *assembledHeight = [self parameter:@"/status/assembled/height" type:@"i" summary:@"Height of the assembled picture as it is now, or of the take being recorded"];
     assembledHeight.get = ^{ return @[@(weakSelf.places.count > 0 ? (NSInteger)weakSelf.assembledLayout.size.height : 0)]; };
 
+    RecorderParameter *folderParam = [self parameter:@"/folder" type:@"s" summary:@"The folder movies are written to"];
+    folderParam.get = ^{ return @[weakSelf.folder ?: @""]; };
+    folderParam.set = ^NSString *(NSArray *arguments) {
+        NSString *string = StringFrom(arguments);
+        NSString *trimmed = [string stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (trimmed.length == 0)
+        {
+            return @"expects a non-empty folder path";
+        }
+        weakSelf.folder = trimmed;
+        return nil;
+    };
+
     [parameters addObjectsFromArray:@[
         [self numberParameter:@"/gap" type:@"i" summary:@"Pixels between the sources in the assembled picture" key:@"gap" maximum:kMaximumGap],
         assembledWidth,
@@ -1842,7 +1892,7 @@ static Layout *MonitorLayout(Layout *layout, LayoutKind kind, NSArray *sizes, NS
                           key:@"fps" maximum:kMaximumFramesPerSecond],
         [self numberParameter:@"/bitrate" type:@"f" summary:@"Megabits per second for h264 and hevc. 0 chooses from the size and frame rate."
                           key:@"bitrate" maximum:kMaximumMegabitsPerSecond],
-        [self stringParameter:@"/folder" summary:@"The folder movies are written to" key:@"folder"],
+        folderParam,
         [self stringParameter:@"/name" summary:@"The name of the recording, without extension: the assembled movie's. Empty for the app's name and the date. A source's own movie adds its source's title, unless it is the only movie."
                           key:@"name"],
         [self stringParameter:@"/setSaveFileName" summary:@"The name of the recording (a .mov suffix is stripped): the same as /name. Empty for the app's name and the date."

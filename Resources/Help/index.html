@@ -249,19 +249,19 @@ mark { background: rgba(255,180,84,.35); color: inherit; border-radius: 3px; }
   <h3>Un message OSC ne déclenche rien</h3>
   <ul>
     <li>Tout message OSC refusé (adresse inconnue, argument invalide, modification des sources pendant une prise) s'affiche en orange pendant quelques secondes dans la barre du haut et dans le titre de la fenêtre (<code>⚠ …</code>), ainsi que dans <code>/status/error</code>.</li>
-    <li>Dans OSCScore, sur une piste de flags, écris les arguments entre chevrons dans le texte du flag (ex. <code>/record &lt;1&gt;</code> et <code>/record &lt;0&gt;</code>) : envoyer l'adresse littérale <code>/record &lt;0&gt;</code> sans argument est refusé et signalé.</li>
+    <li>Dans OSCScore, sur une piste de flags, indiquer les arguments entre chevrons dans le texte du flag (ex. <code>/record &lt;1&gt;</code> et <code>/record &lt;0&gt;</code>) : envoyer l'adresse littérale <code>/record &lt;0&gt;</code> sans argument est refusé et signalé.</li>
   </ul>
   <h3>« NDI off » dans la barre d'état</h3>
-  <p>Laissez le pointeur sur <span class="ui">NDI off</span> en bas de la fenêtre pour voir la raison exacte. Assurez-vous que le runtime NDI ou le SDK NDI (<code>/Library/NDI SDK for Apple/lib/macOS/libndi.dylib</code>) est installé, et que SimpleRecorder est autorisé dans <span class="ui">Réglages Système › Confidentialité et sécurité › Réseau local</span>.</p>
+  <p>Laisser le pointeur sur <span class="ui">NDI inactif</span> en bas de la fenêtre pour voir la raison exacte. Vérifier que le runtime NDI ou le SDK NDI (<code>/Library/NDI SDK for Apple/lib/macOS/libndi.dylib</code>) est installé, et que SimpleRecorder est autorisé dans <span class="ui">Réglages Système › Confidentialité et sécurité › Réseau local</span>.</p>
   <h3>Pas de son dans le film avec « Computer »</h3>
   <ul>
-    <li>Vérifiez que SimpleRecorder est autorisé dans <span class="ui">Réglages Système › Confidentialité et sécurité › Enregistrement de l'audio du système uniquement</span>.</li>
+    <li>Vérifier que SimpleRecorder est autorisé dans <span class="ui">Réglages Système › Confidentialité et sécurité › Enregistrement de l'audio du système uniquement</span>.</li>
     <li>Si aucun son n'a été joué sur le Mac pendant toute la prise, aucun échantillon non nul n'arrive et le film reste volontairement sans piste audio.</li>
   </ul>
   <h3>Des images sont perdues (Dropped)</h3>
-  <p>Activez <span class="ui">Performance mode</span> dans la colonne de droite pour limiter l'aperçu à 10 i/s pendant l'enregistrement. Si vous enregistrez de nombreuses sources en HEVC avec une image assemblée très grande (au-delà de la 4K), fixez <span class="ui">Assembled › Size</span> sur <span class="ui">3840 × 2160</span> ou <span class="ui">1920 × 1080</span>, plafonnez <span class="ui">Frame rate</span> à 60, ou choisissez <span class="ui">H.264</span> / <span class="ui">ProRes 422</span>.</p>
+  <p>Activer <span class="ui">Mode performance</span> dans les réglages pour limiter l'aperçu à 10 i/s pendant l'enregistrement. Lors d'un enregistrement de nombreuses sources en HEVC avec une image assemblée très grande (au-delà de la 4K), fixer <span class="ui">Image assemblée › Taille</span> sur <span class="ui">3840 × 2160</span> ou <span class="ui">1920 × 1080</span>, plafonner <span class="ui">Cadence</span> à 60, ou choisir <span class="ui">H.264</span> / <span class="ui">ProRes 422</span>.</p>
   <h3>Lancer une seconde instance</h3>
-  <p>Par défaut, SimpleRecorder prend le premier port libre à partir de <code>9230</code> (OSC) et <code>9231</code> (OSCQuery). Vous pouvez aussi fixer les ports via l'environnement : <code>SIMPLE_OSC_PORT=9240 SIMPLE_OSCQUERY_PORT=9241</code>.</p>
+  <p>Par défaut, SimpleRecorder prend le premier port libre à partir de <code>9230</code> (OSC) et <code>9231</code> (OSCQuery). Il est aussi possible de fixer les ports via l'environnement : <code>SIMPLE_OSC_PORT=9240 SIMPLE_OSCQUERY_PORT=9241</code>.</p>
 </section>
 
 <p id="noresult">Rien ne correspond à cette recherche.</p>

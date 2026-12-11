@@ -40,7 +40,73 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Theme.sectionTitle(L("Film", "Movie"))
+            Theme.sectionTitle(L("Préréglages", "Presets"))
+            HStack(spacing: 4) {
+                Picker("", selection: Binding(
+                    get: { model.activePreset ?? "" },
+                    set: { if !$0.isEmpty { model.applyPreset(named: $0) } }
+                )) {
+                    Text(model.presets.isEmpty ? L("Aucun préréglage", "No preset") : L("Personnalisé", "Custom")).tag("")
+                    if !model.presets.isEmpty {
+                        Divider()
+                        ForEach(model.presets) { preset in
+                            Text(preset.name).tag(preset.name)
+                        }
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+                .disabled(model.isRecording || model.presets.isEmpty)
+
+                Button {
+                    if model.isNamingPreset {
+                        model.isNamingPreset = false
+                    } else {
+                        model.beginNamingPreset()
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .frame(width: 16, height: 16)
+                }
+                .help(L("Enregistrer les réglages actuels comme préréglage…", "Save current settings as a preset…"))
+                .accessibilityLabel(L("Enregistrer un préréglage", "Save Preset"))
+
+                if let active = model.activePreset {
+                    Button {
+                        model.deletePreset(named: active)
+                    } label: {
+                        Image(systemName: "trash")
+                            .frame(width: 16, height: 16)
+                    }
+                    .disabled(model.isRecording)
+                    .help(L("Supprimer le préréglage « \(active) »", "Delete preset “\(active)”"))
+                    .accessibilityLabel(L("Supprimer le préréglage", "Delete Preset"))
+                }
+            }
+            if model.isNamingPreset {
+                HStack(spacing: 4) {
+                    TextField(L("Nom du préréglage", "Preset name"), text: $model.presetNameDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit {
+                            model.savePreset(named: model.presetNameDraft)
+                        }
+                    Button(L("Enregistrer", "Save")) {
+                        model.savePreset(named: model.presetNameDraft)
+                    }
+                    .disabled(model.presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button {
+                        model.isNamingPreset = false
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.textDim)
+                    .help(L("Annuler", "Cancel"))
+                    .accessibilityLabel(L("Annuler", "Cancel"))
+                }
+            }
+
+            Theme.sectionTitle(L("Film", "Movie")).padding(.top, 10)
             row(L("Codec", "Codec")) {
                 Picker("", selection: Binding(get: { model.codec }, set: { model.setCodec($0) })) {
                     ForEach(RecorderModel.codecs, id: \.name) { Text($0.title).tag($0.name) }

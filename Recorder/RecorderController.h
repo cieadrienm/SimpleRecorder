@@ -137,6 +137,11 @@ extern NSString * const RecorderComputerSound;
 - (BOOL)setSourceMatching:(NSString *)title atPlace:(NSUInteger)place;
 - (void)removeSourceAtPlace:(NSUInteger)place;
 - (BOOL)moveSourceFromPlace:(NSUInteger)from toPlace:(NSUInteger)to;
+// Replaces the places with those for these exact titles (up to RecorderMaximumPlaces): a source which is chosen
+// already keeps its connection, and one which is away waits in its place as on launch.
+- (BOOL)setSourceTitles:(NSArray<NSString *> *)titles;
+// Sets sound to this exact title (empty, "computer", or a source's title even if not currently in a place), as on launch.
+- (void)restoreSound:(NSString *)sound;
 // These return NO, with the reason in error, if there is no such source or place, if every place is taken, or
 // while recording.
 

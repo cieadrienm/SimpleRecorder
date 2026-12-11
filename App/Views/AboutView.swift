@@ -60,7 +60,7 @@ final class AboutWindowController {
             },
             close: { [weak self] in self?.window?.close() }
         ))
-        let size = NSSize(width: 580, height: 400)
+        let size = NSSize(width: 650, height: 475)
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(
             contentRect: host.frame,
@@ -145,10 +145,18 @@ struct AboutView: View {
         ]
     }
 
+    private static var isAppBundle: Bool {
+        Bundle.main.bundleURL.pathExtension == "app"
+    }
+
+    private static var isRunningUnderXCTest: Bool {
+        NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     /// The version and build number when running from the app bundle, or `model.version` otherwise.
     var versionLabel: String {
         let v = model.version.isEmpty ? "dev" : model.version
-        if v == "dev" { return "dev" }
+        if v == "dev" || !Self.isAppBundle { return "dev" }
         if let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
            !build.isEmpty, !build.hasPrefix("@") {
             return "v\(v) (\(build))"
@@ -156,17 +164,52 @@ struct AboutView: View {
         return "v\(v)"
     }
 
+    var buildDateString: String? {
+        if Self.isAppBundle,
+           let d = Bundle.main.object(forInfoDictionaryKey: "CFBundleBuildDate") as? String,
+           !d.isEmpty, !d.hasPrefix("@") {
+            return d
+        }
+        guard !Self.isRunningUnderXCTest,
+              let url = Bundle.main.executableURL,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let date = attrs[.modificationDate] as? Date else { return nil }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd HH:mm"
+        return df.string(from: date)
+    }
+
+    var buildDateLabel: String {
+        let build: String? = Self.isAppBundle
+            ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap {
+                (!$0.isEmpty && !$0.hasPrefix("@")) ? $0 : nil
+            }
+            : nil
+        switch (build, buildDateString) {
+        case let (b?, d?): return "Build \(b) · \(d)"
+        case let (nil, d?): return "Build · \(d)"
+        case let (b?, nil): return "Build \(b)"
+        case (nil, nil): return ""
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             // MARK: Header
             HStack(alignment: .center, spacing: 18) {
-                SimpleRecorderIconView(size: 68)
+                SimpleRecorderIconView(size: 72)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(SimpleRecorderApp.name)
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(Theme.text)
                         versionBadge
+                        if !buildDateLabel.isEmpty {
+                            Text(buildDateLabel)
+                                .font(Theme.mono(11, .medium))
+                                .foregroundStyle(Theme.textFaint)
+                        }
                     }
                     Text(L("Enregistreur Syphon, NDI et son de l’ordinateur pour le spectacle vivant", "Syphon, NDI & computer sound recorder for live performance"))
                         .font(.system(size: 12.5, weight: .medium))
@@ -199,9 +242,9 @@ struct AboutView: View {
                 .fill(Theme.separator)
                 .frame(height: 1)
 
-            // MARK: Capabilities Grid
+            // MARK: Highlights Grid
             VStack(alignment: .leading, spacing: 8) {
-                Theme.sectionTitle(L("Capacités & moteur", "Capabilities & Engine"))
+                Theme.sectionTitle(L("Points forts", "Highlights"))
 
                 LazyVGrid(
                     columns: [
@@ -251,49 +294,76 @@ struct AboutView: View {
                 .frame(height: 1)
 
             // MARK: Footer
-            HStack(alignment: .center, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
                     Button {
-                        NSWorkspace.shared.open(URL(string: "https://adrien-m.net")!)
+                        if let url = URL(string: "https://adrien-m.net") {
+                            NSWorkspace.shared.open(url)
+                        }
                     } label: {
-                        HStack(spacing: 5) {
-                            Text("Adrien Mondot \u{00B7} cie Adrien M")
+                        HStack(spacing: 4) {
+                            Text("Adrien Mondot \u{00B7}")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(Theme.textDim)
-                            Text("adrien-m.net")
-                                .font(Theme.mono(10, .medium))
-                                .foregroundStyle(Self.cyan)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .foregroundStyle(Self.cyan)
+                            Text("cie Adrien M (adrien-m.net)")
+                                .font(.system(size: 11, weight: .medium))
+                                .underline()
+                                .foregroundStyle(Theme.accent)
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Theme.accent)
                         }
                     }
                     .buttonStyle(.plain)
-                    .help("https://adrien-m.net")
-                    Text(L("Syphon (BSD) · NDI® est une marque déposée de Vizrt NDI AB", "Syphon (BSD) · NDI® is a registered trademark of Vizrt NDI AB"))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(Theme.textFaint)
-                        .fixedSize(horizontal: true, vertical: false)
+                    .help(L("Ouvrir https://adrien-m.net dans le navigateur", "Open https://adrien-m.net in browser"))
+                    Text(L(
+                        "Licence GPL v3+ · Zéro télémétrie · Syphon (BSD) · NDI® marque déposée de Vizrt NDI AB",
+                        "GNU GPL v3+ · Zero telemetry · Syphon (BSD) · NDI® registered trademark of Vizrt NDI AB"
+                    ))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Theme.textFaint)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                Group {
-                    Button(L("Rechercher des mises à jour…", "Check for Updates…")) {
-                        showUpdateSheet = true
-                        model.updater.checkForUpdates(silent: false)
-                    }
-                    if let openHelp {
-                        Button(L("Aide", "Help")) { openHelp() }
-                    }
-                    if let close {
-                        Button("OK") { close() }
-                            .keyboardShortcut(.defaultAction)
+                Spacer(minLength: 8)
+                Button {
+                    showUpdateSheet = true
+                    model.updater.checkForUpdates(silent: false)
+                } label: {
+                    if case .updateAvailable(let release) = model.updater.state {
+                        Text(L("↑ MAJ v\(release.version)", "↑ Update v\(release.version)"))
+                            .font(Theme.mono(11, .semibold))
+                            .foregroundStyle(Theme.background)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Theme.accent))
+                    } else {
+                        Label(L("Mises à jour…", "Updates…"), systemImage: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11.5))
                     }
                 }
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.textDim)
+                .fixedSize()
+                if let openHelp {
+                    Button {
+                        openHelp()
+                    } label: {
+                        Label(L("Guide (\u{2318}?)", "Guide (\u{2318}?)"), systemImage: "book.closed")
+                            .font(.system(size: 11.5))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.textDim)
+                    .fixedSize()
+                }
+                if let close {
+                    Button("OK") { close() }
+                        .keyboardShortcut(.defaultAction)
+                        .fixedSize()
+                }
             }
         }
         .padding(22)
-        .frame(width: 580)
+        .frame(width: 650)
         .background(Theme.panel)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showUpdateSheet) {
@@ -338,6 +408,7 @@ struct AboutView: View {
             )
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .help(L("Cliquer pour copier la version dans le presse-papiers", "Click to copy version to the clipboard"))
     }
 

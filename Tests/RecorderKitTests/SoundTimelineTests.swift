@@ -454,4 +454,46 @@ final class SoundTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.silenceAdded, 1.05, accuracy: 1e-9)
         XCTAssertEqual(timeline.soundLeftOut, 0.01, accuracy: 1e-9)
     }
+
+    func testASoftCutIsCrossfadedWithoutAStep() {
+        let origin = 10.0
+        let timeline = SoundTimeline(origin: origin)
+        let sound = piece(2048)
+        XCTAssertEqual(feed(timeline, sound, at: origin + sound.duration).count, 1)
+
+        var cutPiece: SourceSound?
+        for k in 1..<500 {
+            let before = timeline.soundLeftOut
+            let pieces = feed(timeline, sound, at: origin + Double(k + 1) * sound.duration - 0.03)
+            if timeline.soundLeftOut > before {
+                cutPiece = pieces.first
+                break
+            }
+        }
+        guard let cut = cutPiece else {
+            return XCTFail("Expected a soft cut")
+        }
+        let overlap = 2048 - Int(cut.frameCount)
+        XCTAssertGreaterThan(overlap, 900)
+        // A hard cut would jump straight to overlap + 1; the crossfade begins near the start of the piece (1.0)
+        // and reaches the cut waveform after 3 ms (144 frames at 48 kHz)
+        XCTAssertLessThan(cut.samples[0], 10)
+        XCTAssertEqual(cut.samples[144 * 2], Float(overlap + 144 + 1), accuracy: 1e-4)
+    }
+
+    func testCrossfadeHandlesBoundaryConditionsSafely() {
+        let sound = piece(100)
+        XCTAssertTrue(sound.fromFrame(0, crossfadingFrames: 50) === sound)
+        XCTAssertNil(sound.fromFrame(100, crossfadingFrames: 10))
+        XCTAssertNil(sound.fromFrame(200, crossfadingFrames: 10))
+        let nearStart = sound.fromFrame(4, crossfadingFrames: 64)
+        XCTAssertEqual(nearStart?.frameCount, 96)
+        let nearEnd = sound.fromFrame(96, crossfadingFrames: 64)
+        XCTAssertEqual(nearEnd?.frameCount, 4)
+        if let nearEnd {
+            for i in 0..<Int(nearEnd.frameCount * 2) {
+                XCTAssertTrue(nearEnd.samples[i].isFinite)
+            }
+        }
+    }
 }

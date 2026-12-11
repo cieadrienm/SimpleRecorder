@@ -489,4 +489,176 @@ final class RecorderModelTests: XCTestCase {
         XCTAssertTrue(reloaded.showInspector)
         XCTAssertEqual(defaults.object(forKey: RecorderModel.showInspectorDefaultsKey) as? Bool, true)
     }
+
+    func testSavingNamingApplyingUpdatingAndDeletingPresets() {
+        let suiteName = "presets-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tracked = RecorderModel(controller: recorder.controller, defaults: defaults)
+        XCTAssertEqual(tracked.presets, [])
+        XCTAssertNil(tracked.activePreset)
+        XCTAssertFalse(tracked.savePreset(named: "   "), "an empty name is ignored")
+
+        // Configure Preset A
+        tracked.tick("A - Simple Server")
+        tracked.tick("B - Simple Server")
+        tracked.setOutput("both")
+        tracked.setCodec("prores422")
+        tracked.setFPS(60)
+        tracked.setBitrate(45)
+        tracked.setSound(RecorderModel.computerSound)
+        tracked.setLayout("grid")
+        tracked.setSize(width: 3840, height: 2160)
+        tracked.setGap(12)
+        tracked.setFolder("/tmp/preset-a")
+        tracked.setName("Spectacle A")
+
+        tracked.setShowInspector(false)
+        tracked.beginNamingPreset()
+        XCTAssertTrue(tracked.showInspector, "naming a preset reveals the inspector")
+        XCTAssertTrue(tracked.isNamingPreset)
+        XCTAssertTrue(tracked.savePreset(named: "  Config Spectacle  "))
+        XCTAssertFalse(tracked.isNamingPreset)
+        XCTAssertEqual(tracked.presets.map(\.name), ["Config Spectacle"])
+        XCTAssertEqual(tracked.activePreset, "Config Spectacle")
+
+        // Configure Preset B with different settings and a waiting source not in the directory
+        recorder.controller.setSourceTitles(["C - Simple Server", "Away Source"])
+        tracked.setOutput("separate")
+        tracked.setCodec("hevc")
+        tracked.setFPS(120)
+        tracked.setBitrate(25)
+        tracked.setSound("")
+        tracked.setLayout("row")
+        tracked.setSize(width: 0, height: 0)
+        tracked.setGap(0)
+        tracked.setFolder("/tmp/preset-b")
+        tracked.setName("Rehearsal")
+        XCTAssertNil(tracked.activePreset, "settings no longer match Config Spectacle")
+
+        XCTAssertTrue(tracked.savePreset(named: "Répétition 120fps"))
+        XCTAssertEqual(tracked.presets.map(\.name), ["Config Spectacle", "Répétition 120fps"])
+        XCTAssertEqual(tracked.activePreset, "Répétition 120fps")
+
+        // Reload from UserDefaults and recall Config Spectacle
+        let reloaded = RecorderModel(controller: recorder.controller, defaults: defaults)
+        XCTAssertEqual(reloaded.presets.map(\.name), ["Config Spectacle", "Répétition 120fps"])
+        XCTAssertEqual(reloaded.activePreset, "Répétition 120fps")
+
+        XCTAssertTrue(reloaded.applyPreset(named: "Config Spectacle"))
+        XCTAssertEqual(reloaded.activePreset, "Config Spectacle")
+        XCTAssertEqual(reloaded.places.map(\.title), ["A - Simple Server", "B - Simple Server"])
+        XCTAssertEqual(reloaded.output, "both")
+        XCTAssertEqual(reloaded.codec, "prores422")
+        XCTAssertEqual(reloaded.fps, 60)
+        XCTAssertEqual(reloaded.bitrate, 45)
+        XCTAssertEqual(reloaded.sound, RecorderModel.computerSound)
+        XCTAssertEqual(reloaded.layout, "grid")
+        XCTAssertEqual(reloaded.width, 3840)
+        XCTAssertEqual(reloaded.height, 2160)
+        XCTAssertEqual(reloaded.gap, 12)
+        XCTAssertEqual(reloaded.folder, "/tmp/preset-a")
+        XCTAssertEqual(reloaded.name, "Spectacle A")
+
+        // Recall Répétition 120fps (including its offline waiting source)
+        XCTAssertTrue(reloaded.applyPreset(named: "Répétition 120fps"))
+        XCTAssertEqual(reloaded.activePreset, "Répétition 120fps")
+        XCTAssertEqual(reloaded.places.map(\.title), ["C - Simple Server", "Away Source"])
+        XCTAssertEqual(reloaded.fps, 120)
+        XCTAssertEqual(reloaded.codec, "hevc")
+
+        // Updating an existing preset replaces it in place
+        reloaded.setFPS(30)
+        XCTAssertNil(reloaded.activePreset)
+        XCTAssertTrue(reloaded.savePreset(named: "Répétition 120fps"))
+        XCTAssertEqual(reloaded.presets.count, 2)
+        XCTAssertEqual(reloaded.activePreset, "Répétition 120fps")
+
+        // Delete preset
+        XCTAssertTrue(reloaded.deletePreset(named: "Répétition 120fps"))
+        XCTAssertEqual(reloaded.presets.map(\.name), ["Config Spectacle"])
+        XCTAssertNil(reloaded.activePreset)
+    }
+
+    func testAboutBuildDateLabelDoesNotLeakXctestBundleMetadata() {
+        let view = AboutView(model: model)
+        // Outside a .app bundle (e.g. xctest), CFBundleVersion belongs to xctest, not SimpleRecorder
+        XCTAssertFalse(view.buildDateLabel.contains("23796"), "must not leak xctest CFBundleVersion: \(view.buildDateLabel)")
+        XCTAssertEqual(view.versionLabel, "dev")
+    }
+
+    func testShowSourcesSidebarTogglePersistsInDefaults() {
+        let suite = "RecorderModelSourcesSidebar-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = RecorderModel(controller: recorder.controller, defaults: defaults)
+        XCTAssertTrue(first.showSources)
+        first.toggleSources()
+        XCTAssertFalse(first.showSources)
+
+        let reloaded = RecorderModel(controller: recorder.controller, defaults: defaults)
+        XCTAssertFalse(reloaded.showSources)
+        reloaded.setShowSources(true)
+        XCTAssertTrue(reloaded.showSources)
+    }
+
+    func testCorruptedPresetsJSONFallsBackCleanly() {
+        let suite = "RecorderModelBadPresets-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defaults.set(Data("{not valid json".utf8), forKey: RecorderModel.presetsDefaultsKey)
+        let loaded = RecorderModel(controller: recorder.controller, defaults: defaults)
+        XCTAssertTrue(loaded.presets.isEmpty)
+        XCTAssertNil(loaded.activePreset)
+    }
+
+    func testMCPStdioJSONRPCHandlesInitializeToolsListAndMalformedJSON() throws {
+        // Locate sibling simple-recorder-mcp executable built beside SimpleRecorderPackageTests
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let mcpURL = repoRoot.appendingPathComponent(".build/debug/simple-recorder-mcp")
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: mcpURL.path), "simple-recorder-mcp not built")
+
+        let process = Process()
+        process.executableURL = mcpURL
+        let stdinPipe = Pipe()
+        let stdoutPipe = Pipe()
+        process.standardInput = stdinPipe
+        process.standardOutput = stdoutPipe
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+
+        let requests = [
+            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
+            #"{"jsonrpc":"2.0","id":3,"method":"does/not/exist"}"#,
+            "{not-json",
+        ].joined(separator: "\n") + "\n"
+        stdinPipe.fileHandleForWriting.write(Data(requests.utf8))
+        stdinPipe.fileHandleForWriting.closeFile()
+
+        let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+
+        let lines = String(decoding: outData, as: UTF8.self)
+            .split(separator: "\n")
+            .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        XCTAssertEqual(lines.count, 4, "expected 4 JSON-RPC responses")
+
+        let initResp = lines[0]["result"] as? [String: Any]
+        XCTAssertEqual((initResp?["serverInfo"] as? [String: Any])?["name"] as? String, "simple-recorder")
+
+        let toolsResp = (lines[1]["result"] as? [String: Any])?["tools"] as? [[String: Any]]
+        let toolNames = Set(toolsResp?.compactMap { $0["name"] as? String } ?? [])
+        XCTAssertEqual(toolNames, ["recorder_status", "recorder_configure", "recorder_start", "recorder_stop"])
+
+        XCTAssertEqual((lines[2]["error"] as? [String: Any])?["code"] as? Int, -32601)
+        XCTAssertEqual((lines[3]["error"] as? [String: Any])?["code"] as? Int, -32700)
+    }
 }

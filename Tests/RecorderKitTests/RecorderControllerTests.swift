@@ -2067,4 +2067,45 @@ final class RecorderControllerTests: XCTestCase {
         }
         XCTAssertEqual(controller.fps, 50)
     }
+
+    func testNonFiniteNumbersAreRefusedOverOSC() {
+        tickOne()
+        send("/record", NSNumber(value: Double.nan))
+        XCTAssertEqual(controller.state, "idle", "/record NaN must not start recording")
+        XCTAssertTrue(controller.error.contains("/record"), controller.error)
+
+        send("/record", NSNumber(value: Double.infinity))
+        XCTAssertEqual(controller.state, "idle", "/record +Inf must not start recording")
+        XCTAssertTrue(controller.error.contains("/record"), controller.error)
+
+        send("/performance", NSNumber(value: Double.nan))
+        XCTAssertFalse(controller.performance, "/performance NaN must not enable performance mode")
+        XCTAssertTrue(controller.error.contains("/performance"), controller.error)
+
+        controller.fps = 30
+        send("/fps", NSNumber(value: Double.nan))
+        XCTAssertEqual(controller.fps, 30, "/fps NaN must not overwrite current fps")
+        XCTAssertTrue(controller.error.contains("/fps"), controller.error)
+
+        controller.gap = 8
+        send("/gap", NSNumber(value: Float.nan))
+        XCTAssertEqual(controller.gap, 8, "/gap NaN must not overwrite current gap")
+        XCTAssertTrue(controller.error.contains("/gap"), controller.error)
+    }
+
+    func testEmptyFolderIsRefusedOverOSCAndSetter() {
+        let initial = controller.folder
+        XCTAssertFalse(initial.isEmpty)
+
+        send("/folder", "")
+        XCTAssertEqual(controller.folder, initial, "/folder \"\" must not clear folder")
+        XCTAssertTrue(controller.error.contains("/folder"), controller.error)
+
+        send("/folder", "   ")
+        XCTAssertEqual(controller.folder, initial, "whitespace-only /folder must not clear folder")
+        XCTAssertTrue(controller.error.contains("/folder"), controller.error)
+
+        controller.folder = ""
+        XCTAssertEqual(controller.folder, initial, "direct setter must ignore empty folder")
+    }
 }

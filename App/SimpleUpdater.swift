@@ -178,6 +178,10 @@ final class SimpleUpdater: ObservableObject {
         if NSClassFromString("XCTestCase") != nil { return true }
         if env["XCTestConfigurationFilePath"] != nil { return true }
         if env["SIMPLE_DISABLE_UPDATE_CHECK"] == "1" { return true }
+        let args = CommandLine.arguments
+        if args.contains("--self-test") || args.contains("--snapshot") || args.contains("--version") || args.contains("--help") {
+            return true
+        }
         if Bundle.main.bundleURL.pathExtension != "app" { return true }
         return false
     }
@@ -351,7 +355,7 @@ final class SimpleUpdater: ObservableObject {
             if let installerHandler {
                 try installerHandler(newAppURL, destinationURL)
             } else {
-                try Self.spawnDetachedReplacement(newAppURL: newAppURL, destinationURL: destinationURL)
+                try Self.spawnDetachedReplacement(newAppURL: newAppURL, destinationURL: destinationURL, tempDir: tempDir)
             }
             terminateApp()
         } catch {
@@ -412,22 +416,43 @@ final class SimpleUpdater: ObservableObject {
         return trimmed
     }
 
-    /// Compares two semantic version strings (and optional build numbers when versions match).
+    /// Compares two semantic version strings (including SemVer 2.0 pre-release precedence and optional build numbers).
     static func isNewerVersion(
         _ candidate: String,
         candidateBuild: Int? = nil,
         than current: String,
         currentBuild: Int? = nil
     ) -> Bool {
-        let candParts = numericVersionComponents(of: candidate)
-        let currParts = numericVersionComponents(of: current)
-        let count = max(candParts.count, currParts.count)
+        let cand = parseSemVer(candidate)
+        let curr = parseSemVer(current)
+        let count = max(cand.core.count, curr.core.count)
         for i in 0..<count {
-            let a = i < candParts.count ? candParts[i] : 0
-            let b = i < currParts.count ? currParts[i] : 0
+            let a = i < cand.core.count ? cand.core[i] : 0
+            let b = i < curr.core.count ? curr.core[i] : 0
             if a != b {
                 return a > b
             }
+        }
+        switch (cand.prerelease.isEmpty, curr.prerelease.isEmpty) {
+        case (true, false): return true
+        case (false, true): return false
+        case (false, false):
+            let pCount = max(cand.prerelease.count, curr.prerelease.count)
+            for i in 0..<pCount {
+                if i >= cand.prerelease.count { return false }
+                if i >= curr.prerelease.count { return true }
+                let a = cand.prerelease[i]
+                let b = curr.prerelease[i]
+                if a == b { continue }
+                switch (Int(a), Int(b)) {
+                case let (ai?, bi?): return ai > bi
+                case (.some, .none): return false
+                case (.none, .some): return true
+                case (.none, .none): return a > b
+                }
+            }
+        case (true, true):
+            break
         }
         if let candidateBuild, let currentBuild {
             return candidateBuild > currentBuild
@@ -435,13 +460,17 @@ final class SimpleUpdater: ObservableObject {
         return false
     }
 
-    private static func numericVersionComponents(of version: String) -> [Int] {
+    private static func parseSemVer(_ version: String) -> (core: [Int], prerelease: [String]) {
         let normalized = normalizeVersion(version)
-        let core = normalized.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? normalized
-        return core.split(separator: ".").map { part in
+        let noBuild = normalized.split(separator: "+", maxSplits: 1).first.map(String.init) ?? normalized
+        let parts = noBuild.split(separator: "-", maxSplits: 1)
+        let coreStr = parts.first.map(String.init) ?? noBuild
+        let core = coreStr.split(separator: ".").map { part in
             let digits = part.prefix { $0.isNumber }
             return Int(digits) ?? 0
         }
+        let pre = parts.count > 1 ? parts[1].split(separator: ".").map(String.init) : []
+        return (core, pre)
     }
 
     /// Parses either a custom manifest (multi-app dictionary or single object) or a GitHub Releases API response.
@@ -626,16 +655,43 @@ final class SimpleUpdater: ObservableObject {
         return URL(fileURLWithPath: "/Applications/SimpleRecorder.app")
     }
 
-    static func spawnDetachedReplacement(newAppURL: URL, destinationURL: URL) throws {
+    nonisolated static func makeSwapScript() -> String {
+        """
+        set -eu
+        i=0
+        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 50 ]; do
+            sleep 0.2
+            i=$((i + 1))
+        done
+        STAGED="${DEST}.new"
+        BACKUP="${DEST}.bak"
+        rm -rf "$STAGED" "$BACKUP"
+        /usr/bin/ditto "$NEW_APP" "$STAGED"
+        /usr/bin/xattr -dr com.apple.quarantine "$STAGED" 2>/dev/null || true
+        if [ -e "$DEST" ]; then
+            mv "$DEST" "$BACKUP"
+        fi
+        if mv "$STAGED" "$DEST"; then
+            rm -rf "$BACKUP" 2>/dev/null || true
+        else
+            if [ -e "$BACKUP" ]; then mv "$BACKUP" "$DEST" 2>/dev/null || true; fi
+            rm -rf "$STAGED" "$TEMP_DIR" 2>/dev/null || true
+            exit 1
+        fi
+        /usr/bin/open "$DEST"
+        rm -rf "$TEMP_DIR" 2>/dev/null || true
+        """
+    }
+
+    static func spawnDetachedReplacement(newAppURL: URL, destinationURL: URL, tempDir: URL? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [
-            "-c",
-            "sleep 0.6; rm -rf \"$DEST\"; ditto \"$NEW_APP\" \"$DEST\"; xattr -dr com.apple.quarantine \"$DEST\" 2>/dev/null || true; open \"$DEST\""
-        ]
+        process.arguments = ["-c", makeSwapScript()]
         var env = ProcessInfo.processInfo.environment
+        env["PID"] = "\(ProcessInfo.processInfo.processIdentifier)"
         env["DEST"] = destinationURL.path
         env["NEW_APP"] = newAppURL.path
+        env["TEMP_DIR"] = tempDir?.path ?? ""
         process.environment = env
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -744,7 +800,7 @@ struct UpdateSheetView: View {
                     Text(L("SimpleRecorder est à jour.", "SimpleRecorder is up to date."))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                    Text(L("Vous utilisez la dernière version (v\(version)).", "You are running the latest version (v\(version))."))
+                    Text(L("SimpleRecorder est à jour (v\(version)).", "SimpleRecorder is up to date (v\(version))."))
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.textDim)
                 }

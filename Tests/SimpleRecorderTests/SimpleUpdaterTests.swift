@@ -30,6 +30,13 @@ final class SimpleUpdaterTests: XCTestCase {
         XCTAssertTrue(SimpleUpdater.isNewerVersion("0.9.1", candidateBuild: 12, than: "0.9.1", currentBuild: 10))
         XCTAssertFalse(SimpleUpdater.isNewerVersion("0.9.1", candidateBuild: 10, than: "0.9.1", currentBuild: 10))
         XCTAssertFalse(SimpleUpdater.isNewerVersion("0.9.1", candidateBuild: 9, than: "0.9.1", currentBuild: 10))
+
+        // SemVer 2.0 pre-release precedence (G83)
+        XCTAssertTrue(SimpleUpdater.isNewerVersion("1.0.0", than: "1.0.0-beta.1"))
+        XCTAssertFalse(SimpleUpdater.isNewerVersion("1.0.0-beta.1", than: "1.0.0"))
+        XCTAssertTrue(SimpleUpdater.isNewerVersion("1.0.0-beta.2", than: "1.0.0-beta.1"))
+        XCTAssertTrue(SimpleUpdater.isNewerVersion("1.0.0-rc.1", than: "1.0.0-beta.9"))
+        XCTAssertFalse(SimpleUpdater.isNewerVersion("1.0.0-beta.1", than: "1.0.0-beta.2"))
     }
 
     func testParseMultiAppAndSingleManifestAndGitHubRelease() throws {
@@ -283,5 +290,14 @@ final class SimpleUpdaterTests: XCTestCase {
         XCTAssertTrue(didTerminate)
         XCTAssertEqual(installedDestApp?.path, currentApp.path)
         XCTAssertEqual(installedNewApp?.lastPathComponent, "SimpleRecorder.app")
+    }
+
+    func testAtomicSwapScriptUsesBackupRollback() {
+        let script = SimpleUpdater.makeSwapScript()
+        XCTAssertTrue(script.contains("STAGED="))
+        XCTAssertTrue(script.contains("BACKUP="))
+        XCTAssertTrue(script.contains("mv \"$DEST\" \"$BACKUP\""))
+        XCTAssertTrue(script.contains("mv \"$BACKUP\" \"$DEST\""))
+        XCTAssertFalse(script.contains("rm -rf \"$DEST\""))
     }
 }

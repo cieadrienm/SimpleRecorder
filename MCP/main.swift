@@ -190,7 +190,11 @@ struct Recorder {
         var wanted: [(address: String, argument: Argument, matches: (Any?) -> Bool)] = []
         func number(_ key: String) throws -> Double? {
             guard let value = arguments[key] else { return nil }
-            guard let number = value as? NSNumber else { throw RecorderError.badArguments("\(key) must be a number") }
+            guard let number = value as? NSNumber,
+                  CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  number.doubleValue.isFinite else {
+                throw RecorderError.badArguments("\(key) must be a finite number")
+            }
             return number.doubleValue
         }
         func string(_ key: String) throws -> String? {
@@ -338,7 +342,10 @@ struct Recorder {
 }
 
 func json(_ object: Any) -> String {
-    let data = (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+    guard JSONSerialization.isValidJSONObject(object),
+          let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else {
+        return "{}"
+    }
     return String(decoding: data, as: UTF8.self)
 }
 
@@ -410,14 +417,19 @@ func callTool(_ name: String, _ arguments: [String: Any]) throws -> [String: Any
 // MARK: JSON-RPC over stdio
 
 func send(_ object: [String: Any]) {
-    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
+    guard JSONSerialization.isValidJSONObject(object),
+          let data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
     FileHandle.standardOutput.write(data + Data("\n".utf8))
 }
 
 while let line = readLine(strippingNewline: true) {
-    guard !line.isEmpty,
-          let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-          let method = message["method"] as? String else { continue }
+    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { continue }
+    guard let message = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8)) as? [String: Any] else {
+        send(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "parse error"]])
+        continue
+    }
+    guard let method = message["method"] as? String else { continue }
     guard let id = message["id"] else { continue } // notifications need no answer
     let params = message["params"] as? [String: Any] ?? [:]
 

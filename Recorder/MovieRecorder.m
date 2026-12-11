@@ -45,8 +45,6 @@ static const NSUInteger kMaximumFramesPending = 8;
 static const int32_t kTimescale = 60000;
 // How long a frame waits for an encoder which is not ready for it before it is dropped
 static const int kEncoderWaitMilliseconds = 500;
-static const useconds_t kEncoderPollMicroseconds = 250;
-static const int kEncoderMaxPolls = (kEncoderWaitMilliseconds * 1000) / kEncoderPollMicroseconds;
 // The frame rate assumed for choosing a bitrate when the recording has no maximum
 static const double kAssumedFramesPerSecond = 60.0;
 // The frame rate the hardware encoder prepares for when the recording has no maximum, so 120 fps sources never stall it
@@ -203,7 +201,9 @@ static NSError *RecorderError(NSString *description)
     {
         _device = device;
         _commandQueue = [device newCommandQueue];
-        dispatch_queue_attr_t highPriority = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
+        // User-initiated keeps picture rendering and encoding ahead of background work without preempting the
+        // user-interactive threads which receive sound from Core Audio or NDI
+        dispatch_queue_attr_t highPriority = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0);
         _renderQueue = dispatch_queue_create("net.am-cb.simple.movie-recorder.render", highPriority);
         _queue = dispatch_queue_create("net.am-cb.simple.movie-recorder", highPriority);
         _framesInFlight = dispatch_group_create();
@@ -753,6 +753,13 @@ static NSError *RecorderError(NSString *description)
 
     id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
     id<MTLRenderCommandEncoder> encoder = [commandBuffer renderCommandEncoderWithDescriptor:pass];
+    if (commandBuffer == nil || encoder == nil)
+    {
+        if (target) CFRelease(target);
+        if (pixelBuffer) CVPixelBufferRelease(pixelBuffer);
+        [self frameDoneWritten:NO];
+        return;
+    }
     [encoder setRenderPipelineState:_pipeline];
     [encoder setVertexBytes:vertices length:sizeof(vertices) atIndex:0];
     [encoder setFragmentTexture:texture atIndex:0];
@@ -780,13 +787,10 @@ static NSError *RecorderError(NSString *description)
     // Give the encoder a moment if it is busy. Frames which arrive meanwhile wait behind this one, and beyond
     // kMaximumFramesPending they are dropped as they arrive, so a slow encoder costs frames but never memory.
     // The writer may be waiting for sound to go with the pictures: the sound which waits is given meanwhile.
-    for (int waited = 0; writing && !_input.readyForMoreMediaData && waited < kEncoderMaxPolls; waited++)
+    for (int waited = 0; writing && !_input.readyForMoreMediaData && waited < kEncoderWaitMilliseconds; waited++)
     {
-        if (waited % 4 == 0)
-        {
-            [self writeWaitingSound];
-        }
-        usleep(kEncoderPollMicroseconds);
+        [self writeWaitingSound];
+        usleep(1000);
         writing = _writer.status == AVAssetWriterStatusWriting;
     }
     if (writing && _input.readyForMoreMediaData)

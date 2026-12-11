@@ -41,15 +41,18 @@ static const NSTimeInterval NDISourceConnectionGrace = 3.0;
 // A source has sound until this long after its last piece
 static const NSTimeInterval NDISourceSoundGrace = 3.0;
 
-// What the source and its thread share: the thread holds this, not the source, so that releasing the source stops it
+// What the source and its threads share: the threads hold this, not the source, so that releasing the source stops it
 @interface NDISourceState : NSObject
-@property (readonly) NSCondition *condition;    // guards receiver, stopping, running, thread, lastSoundTime
-@property (assign) NDIlib_recv_instance_t receiver; // NULL once the thread is about to destroy it
+@property (readonly) NSCondition *condition;    // guards receiver, stopping, running, soundRunning, threads, lastSoundTime
+@property (assign) NDIlib_recv_instance_t receiver; // NULL once the last thread is about to destroy it
 @property BOOL stopping;
 @property BOOL running;
+@property BOOL soundRunning;
 @property (assign) pthread_t thread;
+@property (assign) pthread_t soundThread;
 @property CFTimeInterval lastSoundTime;         // when the last piece of sound arrived, 0 if none has
-@property (readonly) NSRecursiveLock *callLock; // guards stopped and the handlers, and is held while one runs
+@property (readonly) NSRecursiveLock *callLock; // guards stopped and handler, and is held while handler runs
+@property (readonly) NSRecursiveLock *soundCallLock; // guards stopped and soundHandler, and is held while soundHandler runs
 @property BOOL stopped;
 @property (copy, nullable) void (^handler)(id<MTLTexture>);
 @property (copy, nullable) void (^soundHandler)(SourceSound *);
@@ -73,6 +76,7 @@ static NSData *NDISourceCString(NSString *string)
     if (self) {
         _condition = [[NSCondition alloc] init];
         _callLock = [[NSRecursiveLock alloc] init];
+        _soundCallLock = [[NSRecursiveLock alloc] init];
         _name = NDISourceCString(name);
         _url = url.length > 0 ? NDISourceCString(url) : nil;
     }
@@ -113,6 +117,7 @@ static NSData *NDISourceCString(NSString *string)
         _state = state;
         state.receiver = receiver;
         state.running = YES;
+        state.soundRunning = YES;
         NDITextureRing *ring = [[NDITextureRing alloc] initWithDevice:device];
         NSString *sourceTitle = _title;
         NSThread *thread = [[NSThread alloc] initWithBlock:^{
@@ -121,6 +126,13 @@ static NSData *NDISourceCString(NSString *string)
         thread.name = @"NDISource";
         thread.qualityOfService = NSQualityOfServiceUserInteractive;
         [thread start];
+        // Sound is captured on its own thread so uploading or composing a large video frame never delays an audio piece
+        NSThread *soundThread = [[NSThread alloc] initWithBlock:^{
+            NDISourceRunSound(ndi, receiver, state, sourceTitle);
+        }];
+        soundThread.name = @"NDISourceSound";
+        soundThread.qualityOfService = NSQualityOfServiceUserInteractive;
+        [soundThread start];
     }
     return self;
 }
@@ -130,6 +142,25 @@ static NSData *NDISourceCString(NSString *string)
     [self stop];
 }
 
+static void NDISourceFinishThread(const NDIlib_v5 *ndi, NDIlib_recv_instance_t receiver, NDISourceState *state, BOOL isSound)
+{
+    BOOL destroy = NO;
+    [state.condition lock];
+    if (isSound)
+        state.soundRunning = NO;
+    else
+        state.running = NO;
+    if (!state.running && !state.soundRunning) {
+        // Taken away first, under the lock, so that alive no longer asks it
+        state.receiver = NULL;
+        destroy = YES;
+    }
+    [state.condition broadcast];
+    [state.condition unlock];
+    if (destroy)
+        ndi->recv_destroy(receiver);
+}
+
 static void NDISourceRun(const NDIlib_v5 *ndi, NDIlib_recv_instance_t receiver, NDISourceState *state,
                          NDITextureRing *ring, NSString *title)
 {
@@ -137,7 +168,6 @@ static void NDISourceRun(const NDIlib_v5 *ndi, NDIlib_recv_instance_t receiver, 
     state.thread = pthread_self();
     [state.condition unlock];
     BOOL toldFourCC = NO;
-    BOOL toldSoundFourCC = NO;
     for (;;) {
         @autoreleasepool {
             [state.condition lock];
@@ -146,32 +176,37 @@ static void NDISourceRun(const NDIlib_v5 *ndi, NDIlib_recv_instance_t receiver, 
             if (stopping)
                 break;
             NDIlib_video_frame_v2_t video = {0};
-            NDIlib_audio_frame_v3_t audio = {0};
-            // No metadata frame is asked for
-            switch (ndi->recv_capture_v3(receiver, &video, &audio, NULL, NDISourceCaptureMilliseconds)) {
-                case NDIlib_frame_type_video:
-                    NDISourceDeliver(&video, state, ring, title, &toldFourCC);
-                    ndi->recv_free_video_v2(receiver, &video);
-                    break;
-                case NDIlib_frame_type_audio:
-                    NDISourceDeliverSound(&audio, state, title, &toldSoundFourCC);
-                    ndi->recv_free_audio_v3(receiver, &audio);
-                    break;
-                default:
-                    // Nothing came, the source changed, or the connection was lost: the SDK connects again by itself
-                    break;
+            if (ndi->recv_capture_v3(receiver, &video, NULL, NULL, NDISourceCaptureMilliseconds) == NDIlib_frame_type_video) {
+                NDISourceDeliver(&video, state, ring, title, &toldFourCC);
+                ndi->recv_free_video_v2(receiver, &video);
             }
         }
     }
-    // Taken away first, under the lock, so that alive no longer asks it
+    NDISourceFinishThread(ndi, receiver, state, NO);
+}
+
+static void NDISourceRunSound(const NDIlib_v5 *ndi, NDIlib_recv_instance_t receiver, NDISourceState *state,
+                              NSString *title)
+{
     [state.condition lock];
-    state.receiver = NULL;
+    state.soundThread = pthread_self();
     [state.condition unlock];
-    ndi->recv_destroy(receiver);
-    [state.condition lock];
-    state.running = NO;
-    [state.condition broadcast];
-    [state.condition unlock];
+    BOOL toldSoundFourCC = NO;
+    for (;;) {
+        @autoreleasepool {
+            [state.condition lock];
+            BOOL stopping = state.stopping;
+            [state.condition unlock];
+            if (stopping)
+                break;
+            NDIlib_audio_frame_v3_t audio = {0};
+            if (ndi->recv_capture_v3(receiver, NULL, &audio, NULL, NDISourceCaptureMilliseconds) == NDIlib_frame_type_audio) {
+                NDISourceDeliverSound(&audio, state, title, &toldSoundFourCC);
+                ndi->recv_free_audio_v3(receiver, &audio);
+            }
+        }
+    }
+    NDISourceFinishThread(ndi, receiver, state, YES);
 }
 
 static void NDISourceDeliver(const NDIlib_video_frame_v2_t *video, NDISourceState *state, NDITextureRing *ring,
@@ -232,11 +267,11 @@ static void NDISourceDeliverSound(const NDIlib_audio_frame_v3_t *audio, NDISourc
     [state.condition lock];
     state.lastSoundTime = CACurrentMediaTime();
     [state.condition unlock];
-    [state.callLock lock];
+    [state.soundCallLock lock];
     void (^handler)(SourceSound *) = state.stopped ? nil : state.soundHandler;
     if (handler)
         handler(sound);
-    [state.callLock unlock];
+    [state.soundCallLock unlock];
 }
 
 - (BOOL)flipped
@@ -268,18 +303,18 @@ static void NDISourceDeliverSound(const NDIlib_audio_frame_v3_t *audio, NDISourc
 
 - (void (^)(SourceSound *))soundHandler
 {
-    [_state.callLock lock];
+    [_state.soundCallLock lock];
     void (^handler)(SourceSound *) = _state.soundHandler;
-    [_state.callLock unlock];
+    [_state.soundCallLock unlock];
     return handler;
 }
 
 - (void)setSoundHandler:(void (^)(SourceSound *))soundHandler
 {
-    [_state.callLock lock];
+    [_state.soundCallLock lock];
     if (!_state.stopped)
         _state.soundHandler = soundHandler;
-    [_state.callLock unlock];
+    [_state.soundCallLock unlock];
 }
 
 - (BOOL)hasSound
@@ -310,18 +345,21 @@ static void NDISourceDeliverSound(const NDIlib_audio_frame_v3_t *audio, NDISourc
 {
     // Waits for a handler which is running, so that none runs once this returns
     [_state.callLock lock];
+    [_state.soundCallLock lock];
     _state.stopped = YES;
     _state.handler = nil;
     _state.soundHandler = nil;
+    [_state.soundCallLock unlock];
     [_state.callLock unlock];
 
     [_state.condition lock];
     _state.stopping = YES;
-    // The thread destroys the receiver as it ends. Here on the thread itself (its handler let go of the source last), it
-    // cannot be waited for: it ends once this returns.
-    if (!pthread_equal(_state.thread, pthread_self())) {
-        while (_state.running)
-            [_state.condition wait];
+    // The last thread destroys the receiver as it ends. Here on one of the threads itself (its handler let go of the
+    // source last), that thread cannot be waited for: it ends once this returns.
+    pthread_t selfThread = pthread_self();
+    while ((_state.running && !pthread_equal(_state.thread, selfThread))
+           || (_state.soundRunning && !pthread_equal(_state.soundThread, selfThread))) {
+        [_state.condition wait];
     }
     [_state.condition unlock];
 }

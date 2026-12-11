@@ -40,16 +40,23 @@ struct TakeBar: View {
             Text(TimeFormat.clock(model.elapsed))
                 .font(Theme.mono(26, .medium))
                 .foregroundStyle(model.isRecording ? Theme.text : Theme.textDim)
+                .fixedSize()
             caption
-            Spacer()
+            Spacer(minLength: 4)
             Button {
                 model.openLastFile()
             } label: {
-                HStack(spacing: 5) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.rectangle.fill")
+                            .font(.system(size: 11))
+                        Text(L("Ouvrir le dernier film", "Open last movie"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
                     Image(systemName: "play.rectangle.fill")
-                        .font(.system(size: 11))
-                    Text(L("Ouvrir le dernier film", "Open last movie"))
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12))
                 }
                 .foregroundStyle(model.canOpenLastFile ? Theme.text : Theme.textFaint)
                 .padding(.horizontal, 10)
@@ -70,11 +77,30 @@ struct TakeBar: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 250)
+            .frame(width: 240)
+            .fixedSize()
             .disabled(model.isRecording)
             .help(L("Un film par source, un seul film des sources assemblées, ou les deux", "A movie for each source, one movie of the sources assembled, or both"))
 
             HStack(spacing: 4) {
+                Button {
+                    model.toggleSources()
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 13))
+                        .foregroundStyle(model.showSources ? Theme.text : Theme.textDim)
+                        .frame(width: 28, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(model.showSources ? Theme.field : Color.clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(model.showSources
+                    ? L("Masquer la barre des sources (\u{2325}\u{2318}S)", "Hide sources sidebar (\u{2325}\u{2318}S)")
+                    : L("Afficher la barre des sources (\u{2325}\u{2318}S)", "Show sources sidebar (\u{2325}\u{2318}S)"))
+                .accessibilityLabel(model.showSources
+                    ? L("Masquer la barre des sources", "Hide sources sidebar")
+                    : L("Afficher la barre des sources", "Show sources sidebar"))
+
                 Button {
                     PreferencesWindowController.shared.show(model: model)
                 } label: {
@@ -101,11 +127,11 @@ struct TakeBar: View {
                 }
                 .buttonStyle(.plain)
                 .help(model.showInspector
-                    ? L("Masquer la barre latérale de droite (\u{2325}\u{2318}I)", "Hide right sidebar (\u{2325}\u{2318}I)")
-                    : L("Afficher la barre latérale de droite (\u{2325}\u{2318}I)", "Show right sidebar (\u{2325}\u{2318}I)"))
+                    ? L("Masquer la barre de réglages (\u{2325}\u{2318}I)", "Hide settings sidebar (\u{2325}\u{2318}I)")
+                    : L("Afficher la barre de réglages (\u{2325}\u{2318}I)", "Show settings sidebar (\u{2325}\u{2318}I)"))
                 .accessibilityLabel(model.showInspector
-                    ? L("Masquer la barre latérale de droite", "Hide right sidebar")
-                    : L("Afficher la barre latérale de droite", "Show right sidebar"))
+                    ? L("Masquer la barre de réglages", "Hide settings sidebar")
+                    : L("Afficher la barre de réglages", "Show settings sidebar"))
             }
         }
         .padding(.horizontal, 16)
@@ -135,7 +161,9 @@ struct TakeBar: View {
             Text(L("Finalisation des films\u{2026}", "Finishing the movies\u{2026}")).font(.system(size: 12)).foregroundStyle(Theme.textDim)
         case .progress(let frames, let dropped, let soundLost):
             HStack(spacing: 0) {
-                Text(L("\(frames) images \u{00B7} \(dropped) perdues", "\(frames) frames \u{00B7} \(dropped) dropped"))
+                let frameUnit = frames == 1 ? L("image", "frame") : L("images", "frames")
+                let droppedUnit = dropped == 1 ? L("perdue", "dropped") : L("perdues", "dropped")
+                Text("\(frames) \(frameUnit) \u{00B7} \(dropped) \(droppedUnit)")
                     .foregroundStyle(dropped > 0 ? Theme.accent : Theme.textDim)
                 if soundLost > 0 {
                     Text(L(" \u{00B7} \(TakeCaption.soundLostText(soundLost)) de son perdu", " \u{00B7} \(TakeCaption.soundLostText(soundLost)) of sound lost")).foregroundStyle(Theme.accent)
