@@ -118,8 +118,16 @@
 - (void)render
 {
     id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+    if (commandBuffer == nil)
+    {
+        return;
+    }
 
     id<MTLTexture> frame = [renderer renderFrameOfSize:self.frameSize onCommandBuffer:commandBuffer];
+    if (frame == nil)
+    {
+        return;
+    }
 
     // The server copies the texture, and publishes the frame once our command buffer has completed.
     // Syphon frames have their first row at the bottom of the picture (as OpenGL does) but Metal renders the

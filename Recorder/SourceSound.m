@@ -110,6 +110,28 @@ static BOOL IsUsableFrameCount(NSUInteger frameCount)
     return [[self alloc] initWithBuffer:buffer frameCount:frameCount sampleRate:sampleRate];
 }
 
++ (instancetype)soundWithLeftSamples:(const float *)left
+                        rightSamples:(const float *)right
+                          frameCount:(NSUInteger)frameCount
+                          sampleRate:(double)sampleRate
+{
+    if (left == NULL || right == NULL || !IsUsableFrameCount(frameCount) || !IsUsableRate(sampleRate))
+    {
+        return nil;
+    }
+    float *buffer = malloc(frameCount * 2 * sizeof(float));
+    if (buffer == NULL)
+    {
+        return nil;
+    }
+    for (NSUInteger frame = 0; frame < frameCount; frame++)
+    {
+        buffer[frame * 2] = left[frame];
+        buffer[frame * 2 + 1] = right[frame];
+    }
+    return [[self alloc] initWithBuffer:buffer frameCount:frameCount sampleRate:sampleRate];
+}
+
 + (instancetype)silenceOfFrameCount:(NSUInteger)frameCount sampleRate:(double)sampleRate
 {
     NSParameterAssert(IsUsableRate(sampleRate));

@@ -45,6 +45,10 @@ final class PreferencesWindowController {
         }
     }
 
+    deinit {
+        if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
+    }
+
     private static var windowTitle: String {
         L("Réglages de \(SimpleRecorderApp.name)", "\(SimpleRecorderApp.name) Settings")
     }
@@ -100,6 +104,7 @@ struct PreferencesView: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .frame(width: 220)
+                .accessibilityLabel(L("Langue de l’interface", "Interface language"))
             }
 
             Rectangle()

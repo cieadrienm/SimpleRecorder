@@ -61,6 +61,26 @@ final class FrameView: MTKView {
     private let fullRate: Int
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
+    private var windowObservers: [NSObjectProtocol] = []
+
+    private static let pipelineLock = NSLock()
+    private static var cachedPipelines: [UInt64: MTLRenderPipelineState] = [:]
+
+    private static func sharedPipeline(for device: MTLDevice, pixelFormat: MTLPixelFormat) -> MTLRenderPipelineState? {
+        pipelineLock.lock()
+        defer { pipelineLock.unlock() }
+        if let existing = cachedPipelines[device.registryID] {
+            return existing
+        }
+        guard let library = try? device.makeLibrary(source: shaders, options: nil) else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = library.makeFunction(name: "frameVertex")
+        descriptor.fragmentFunction = library.makeFunction(name: "frameFragment")
+        descriptor.colorAttachments[0].pixelFormat = pixelFormat
+        guard let created = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
+        cachedPipelines[device.registryID] = created
+        return created
+    }
 
     private static let shaders = """
     #include <metal_stdlib>
@@ -92,17 +112,46 @@ final class FrameView: MTKView {
         clearColor = MTLClearColorMake(0, 0, 0, 1)
         preferredFramesPerSecond = isLimited ? Int(RecorderLimitedDisplayRate) : fullRate
         queue = device.makeCommandQueue()
-        if let library = try? device.makeLibrary(source: Self.shaders, options: nil) {
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = library.makeFunction(name: "frameVertex")
-            descriptor.fragmentFunction = library.makeFunction(name: "frameFragment")
-            descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
-            pipeline = try? device.makeRenderPipelineState(descriptor: descriptor)
-        }
+        pipeline = Self.sharedPipeline(for: device, pixelFormat: colorPixelFormat)
     }
 
     required init(coder: NSCoder) {
         fatalError("FrameView is made in code")
+    }
+
+    deinit {
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers.removeAll()
+        guard let window else {
+            isPaused = false
+            return
+        }
+        let center = NotificationCenter.default
+        let names: [NSNotification.Name] = [
+            NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.willMiniaturizeNotification,
+            NSWindow.didDeminiaturizeNotification
+        ]
+        windowObservers = names.map { name in
+            center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updatePausedForWindowVisibility() }
+            }
+        }
+        updatePausedForWindowVisibility()
+    }
+
+    private func updatePausedForWindowVisibility() {
+        guard let window else {
+            isPaused = false
+            return
+        }
+        // Only pause when the window is truly miniaturized or hidden off-screen (never when unattached / off-screen tested)
+        isPaused = window.isMiniaturized || (window.isVisible && !window.occlusionState.contains(.visible))
     }
 
     override func draw(_ dirtyRect: NSRect) {

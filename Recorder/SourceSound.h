@@ -50,6 +50,11 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable instancetype)soundWithInterleavedStereoSamples:(const float *_Nullable)samples
                                                 frameCount:(NSUInteger)frameCount
                                                 sampleRate:(double)sampleRate;
+// Separate left and right planes (e.g. non-interleaved Core Audio buffers): single allocation directly into stereo
++ (nullable instancetype)soundWithLeftSamples:(const float *_Nullable)left
+                                 rightSamples:(const float *_Nullable)right
+                                   frameCount:(NSUInteger)frameCount
+                                   sampleRate:(double)sampleRate;
 // sampleRate must be a positive number
 + (instancetype)silenceOfFrameCount:(NSUInteger)frameCount sampleRate:(double)sampleRate;
 - (instancetype)init NS_UNAVAILABLE;

@@ -544,7 +544,12 @@ static NSString *StringFrom(NSArray *arguments)
 
 - (void)setCodec:(NSString *)codec
 {
-    _codec = [codec copy];
+    MovieCodec value;
+    if (![MovieRecorderSettings getCodec:&value forName:codec ?: @""])
+    {
+        return;
+    }
+    _codec = [MovieRecorderSettings nameForCodec:value];
     [_defaults setObject:_codec forKey:@"RecorderCodec"];
     [self compositionChanged];
     [self changed];
@@ -1386,8 +1391,6 @@ static Layout *MonitorLayout(Layout *layout, LayoutKind kind, NSArray *sizes, NS
         // Already recording: there is nothing to do. Finishing: the movies must be finished first.
         return [self.state isEqualToString:kStateRecording] ? YES : [self failWithError:@"The previous recording is still being finished"];
     }
-    self.error = @"";
-    self.recordingError = @"";
 
     NSArray<RecorderPlace *> *places = self.places;
     if (places.count == 0)
@@ -1461,6 +1464,9 @@ static Layout *MonitorLayout(Layout *layout, LayoutKind kind, NSArray *sizes, NS
     {
         return [self failWithError:error.localizedDescription ?: @"The recording could not start"];
     }
+    // Clear previous take errors only once the new take has actually begun
+    self.error = @"";
+    self.recordingError = @"";
     if (computerSound)
     {
         [_computerSound start];

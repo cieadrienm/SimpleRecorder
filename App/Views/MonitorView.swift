@@ -40,7 +40,7 @@ struct MonitorView: View {
                 VStack(spacing: 6) {
                     Image(systemName: "rectangle.on.rectangle").font(.system(size: 28)).foregroundStyle(Theme.textFaint)
                     Text(L("Cocher une source pour l’enregistrer", "Tick a source to record it")).font(.system(size: 13)).foregroundStyle(Theme.textDim)
-                    Text(L("Les serveurs Syphon apparaissent à gauche au démarrage de leurs applications.", "Syphon servers appear on the left as their applications start."))
+                    Text(L("Les serveurs Syphon et sources NDI apparaissent à gauche au démarrage de leurs applications.", "Syphon servers and NDI sources appear on the left as their applications start."))
                         .font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -62,7 +62,7 @@ struct MonitorView: View {
                             .font(.system(size: 11)).foregroundStyle(Theme.accent)
                     }
                     Text(verbatim: "\(Int(model.pictureSize.width)) \u{00D7} \(Int(model.pictureSize.height))")
-                        .font(Theme.mono(11)).foregroundStyle(model.pictureIsTooLarge ? Theme.accent : Theme.textDim)
+                        .font(Theme.mono(11)).monospacedDigit().foregroundStyle(model.pictureIsTooLarge ? Theme.accent : Theme.textDim)
                         .help(L("La taille de l’image assemblée", "The size of the assembled picture"))
                 }
             }

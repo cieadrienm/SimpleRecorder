@@ -75,12 +75,12 @@ static NSString *FileName(NSString *name)
 // The base name of a take: a trailing .mov is stripped so that /setSaveFileName "take.mov" writes take.mov, not take.mov.mov
 static NSString *BaseName(NSString *name)
 {
-    NSString *safe = FileName(name);
+    NSString *safe = FileName(name ?: @"");
     if ([safe.pathExtension.lowercaseString isEqualToString:@"mov"] && safe.stringByDeletingPathExtension.length > 0)
     {
-        return safe.stringByDeletingPathExtension;
+        safe = safe.stringByDeletingPathExtension;
     }
-    return safe;
+    return safe.length > 0 ? safe : @"SimpleRecorder";
 }
 
 // The largest picture Metal can hold, on a side
@@ -161,19 +161,35 @@ static const CGFloat kLargestSide = 16384;
     {
         NSString *numbered = number == 1 ? base : [NSString stringWithFormat:@"%@ %ld", base, (long)number];
         NSMutableArray<NSURL *> *urls = [NSMutableArray array];
+        // Case-insensitive tracking within one take so distinct source titles that sanitize identically (e.g. "Cam/1" and "Cam:1")
+        // never collide on APFS/HFS+ and fail the take at startup.
+        NSMutableSet<NSString *> *usedNames = [NSMutableSet set];
         BOOL taken = NO;
-        for (NSString *title in output == TakeOutputAssembled ? @[] : titles)
-        {
-            NSString *file = alone ? numbered : [NSString stringWithFormat:@"%@ \u2014 %@", numbered, FileName(title)];
-            NSURL *url = [folder URLByAppendingPathComponent:[file stringByAppendingPathExtension:@"mov"]];
-            taken = taken || [fileManager fileExistsAtPath:url.path];
-            [urls addObject:url];
-        }
         NSURL *assembledMovie = nil;
         if (assembled)
         {
-            assembledMovie = [folder URLByAppendingPathComponent:[numbered stringByAppendingPathExtension:@"mov"]];
+            NSString *assembledName = [numbered stringByAppendingPathExtension:@"mov"];
+            [usedNames addObject:assembledName.lowercaseString];
+            assembledMovie = [folder URLByAppendingPathComponent:assembledName];
             taken = taken || [fileManager fileExistsAtPath:assembledMovie.path];
+        }
+        for (NSString *title in output == TakeOutputAssembled ? @[] : titles)
+        {
+            NSString *baseFile = alone ? numbered : [NSString stringWithFormat:@"%@ \u2014 %@", numbered, FileName(title)];
+            NSString *fileName = [baseFile stringByAppendingPathExtension:@"mov"];
+            if ([usedNames containsObject:fileName.lowercaseString])
+            {
+                NSInteger suffix = 2;
+                do
+                {
+                    fileName = [[NSString stringWithFormat:@"%@ (%ld)", baseFile, (long)suffix++] stringByAppendingPathExtension:@"mov"];
+                }
+                while ([usedNames containsObject:fileName.lowercaseString]);
+            }
+            [usedNames addObject:fileName.lowercaseString];
+            NSURL *url = [folder URLByAppendingPathComponent:fileName];
+            taken = taken || [fileManager fileExistsAtPath:url.path];
+            [urls addObject:url];
         }
         if (!taken)
         {

@@ -35,9 +35,26 @@ import SwiftUI
 final class AboutWindowController {
     static let shared = AboutWindowController()
     private var window: NSWindow?
+    private var languageObserver: NSObjectProtocol?
+
+    private init() {
+        languageObserver = NotificationCenter.default.addObserver(forName: .AppLanguageDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.window?.title = Self.windowTitle
+            }
+        }
+    }
+
+    deinit {
+        if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
+    }
+
+    private static var windowTitle: String {
+        L("À propos de \(SimpleRecorderApp.name)", "About \(SimpleRecorderApp.name)")
+    }
 
     func show(model: RecorderModel, openHelp: @escaping () -> Void) {
-        let windowTitle = L("À propos de \(SimpleRecorderApp.name)", "About \(SimpleRecorderApp.name)")
+        let windowTitle = Self.windowTitle
         if let window {
             window.title = windowTitle
             window.contentView = NSHostingView(rootView: AboutView(
@@ -180,18 +197,22 @@ struct AboutView: View {
         return df.string(from: date)
     }
 
+    static func formatBuildDateLabel(build: String?, date: String?) -> String {
+        switch (build, date) {
+        case let (b?, d?): return "Build \(b) · \(d)"
+        case let (nil, d?): return d
+        case let (b?, nil): return "Build \(b)"
+        case (nil, nil): return ""
+        }
+    }
+
     var buildDateLabel: String {
         let build: String? = Self.isAppBundle
             ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap {
                 (!$0.isEmpty && !$0.hasPrefix("@")) ? $0 : nil
             }
             : nil
-        switch (build, buildDateString) {
-        case let (b?, d?): return "Build \(b) · \(d)"
-        case let (nil, d?): return "Build · \(d)"
-        case let (b?, nil): return "Build \(b)"
-        case (nil, nil): return ""
-        }
+        return Self.formatBuildDateLabel(build: build, date: buildDateString)
     }
 
     var body: some View {
@@ -208,6 +229,7 @@ struct AboutView: View {
                         if !buildDateLabel.isEmpty {
                             Text(buildDateLabel)
                                 .font(Theme.mono(11, .medium))
+                                .monospacedDigit()
                                 .foregroundStyle(Theme.textFaint)
                         }
                     }
@@ -316,6 +338,7 @@ struct AboutView: View {
                     }
                     .buttonStyle(.plain)
                     .help(L("Ouvrir https://adrien-m.net dans le navigateur", "Open https://adrien-m.net in browser"))
+                    .accessibilityLabel(L("Ouvrir le site de la cie Adrien M", "Open cie Adrien M website"))
                     Text(L(
                         "Licence GPL v3+ · Zéro télémétrie · Syphon (BSD) · NDI® marque déposée de Vizrt NDI AB",
                         "GNU GPL v3+ · Zero telemetry · Syphon (BSD) · NDI® registered trademark of Vizrt NDI AB"
@@ -332,6 +355,7 @@ struct AboutView: View {
                     if case .updateAvailable(let release) = model.updater.state {
                         Text(L("↑ MAJ v\(release.version)", "↑ Update v\(release.version)"))
                             .font(Theme.mono(11, .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(Theme.background)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -344,6 +368,7 @@ struct AboutView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.textDim)
                 .fixedSize()
+                .accessibilityLabel(L("Rechercher des mises à jour", "Check for updates"))
                 if let openHelp {
                     Button {
                         openHelp()
@@ -354,11 +379,13 @@ struct AboutView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.textDim)
                     .fixedSize()
+                    .accessibilityLabel(L("Ouvrir le guide d’aide", "Open Help guide"))
                 }
                 if let close {
                     Button("OK") { close() }
                         .keyboardShortcut(.defaultAction)
                         .fixedSize()
+                        .accessibilityLabel(L("Fermer la fenêtre À propos", "Close About window"))
                 }
             }
         }
@@ -410,6 +437,7 @@ struct AboutView: View {
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .help(L("Cliquer pour copier la version dans le presse-papiers", "Click to copy version to the clipboard"))
+        .accessibilityLabel(L("Copier la version \(versionLabel)", "Copy version \(versionLabel)"))
     }
 
     private func statusPill(icon: String, text: String, tint: Color) -> some View {
@@ -419,6 +447,7 @@ struct AboutView: View {
                 .foregroundStyle(tint)
             Text(text)
                 .font(Theme.mono(10.5))
+                .monospacedDigit()
                 .foregroundStyle(Theme.textDim)
         }
         .fixedSize()

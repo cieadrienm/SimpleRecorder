@@ -661,4 +661,18 @@ final class RecorderModelTests: XCTestCase {
         XCTAssertEqual((lines[2]["error"] as? [String: Any])?["code"] as? Int, -32601)
         XCTAssertEqual((lines[3]["error"] as? [String: Any])?["code"] as? Int, -32700)
     }
+
+    func testAboutBuildDateLabelOmitsDanglingBuildPrefixInDev() {
+        XCTAssertEqual(AboutView.formatBuildDateLabel(build: nil, date: "2026-12-11 14:33"), "2026-12-11 14:33")
+        XCTAssertEqual(AboutView.formatBuildDateLabel(build: "120", date: "2026-12-11 14:33"), "Build 120 · 2026-12-11 14:33")
+        XCTAssertEqual(AboutView.formatBuildDateLabel(build: "120", date: nil), "Build 120")
+        XCTAssertEqual(AboutView.formatBuildDateLabel(build: nil, date: nil), "")
+    }
+
+    func testStatusBarFreeSpaceRespectsAppLanguageLocale() {
+        let en = StatusBar.formatFreeSpace(65_090_000_000, language: .en)
+        let fr = StatusBar.formatFreeSpace(65_090_000_000, language: .fr)
+        XCTAssertTrue(en.contains(".") && en.hasSuffix("free"), "English free space must use dot decimal and 'free': \(en)")
+        XCTAssertTrue(fr.contains(",") && fr.hasSuffix("libres"), "French free space must use comma decimal and 'libres': \(fr)")
+    }
 }

@@ -37,7 +37,9 @@ struct StatusBar: View {
         HStack(spacing: 16) {
             if model.oscPort > 0 {
                 Text("OSC :\(String(model.oscPort))")
+                    .monospacedDigit()
                 Text("OSCQuery :\(String(model.oscQueryPort))")
+                    .monospacedDigit()
             } else {
                 Text(L("OSC non disponible", "OSC is not available"))
             }
@@ -49,6 +51,7 @@ struct StatusBar: View {
                 Text(model.failure).foregroundStyle(Theme.record).lineLimit(1)
             }
             Text(summary)
+                .monospacedDigit()
                 .fixedSize()
             Rectangle()
                 .fill(Theme.separator)
@@ -62,6 +65,7 @@ struct StatusBar: View {
             .buttonStyle(.plain)
             .fixedSize()
             .help(L("Ouvrir le guide d’aide (\u{2318}?)", "Open Help guide (\u{2318}?)"))
+            .accessibilityLabel(L("Ouvrir le guide d’aide", "Open Help guide"))
             Button {
                 ShortcutsWindowController.shared.show(version: model.version)
             } label: {
@@ -71,20 +75,27 @@ struct StatusBar: View {
             .buttonStyle(.plain)
             .fixedSize()
             .help(L("Afficher les raccourcis clavier (\u{2318}/)", "Show keyboard shortcuts (\u{2318}/)"))
-            Text(model.version == "dev" ? "dev" : "v\(model.version)")
-                .fixedSize()
-                .help(L("À propos de SimpleRecorder", "About SimpleRecorder"))
-                .onTapGesture {
-                    AboutWindowController.shared.show(model: model) {
-                        HelpWindowController.shared.show(version: model.version)
-                    }
+            .accessibilityLabel(L("Afficher les raccourcis clavier", "Show keyboard shortcuts"))
+            Button {
+                AboutWindowController.shared.show(model: model) {
+                    HelpWindowController.shared.show(version: model.version)
                 }
+            } label: {
+                Text(model.version == "dev" ? "dev" : "v\(model.version)")
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textFaint)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(L("À propos de SimpleRecorder", "About SimpleRecorder"))
+            .accessibilityLabel(L("À propos de SimpleRecorder", "About SimpleRecorder"))
             if case .updateAvailable(let rel) = model.updater.state {
                 Button {
                     model.updater.isUpdateSheetPresented = true
                 } label: {
                     Text(L("↑ MAJ v\(rel.version)", "↑ Update v\(rel.version)"))
                         .font(Theme.mono(10, .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.background)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -93,6 +104,7 @@ struct StatusBar: View {
                 .buttonStyle(.plain)
                 .fixedSize()
                 .help(L("Une mise à jour est disponible", "An update is available"))
+                .accessibilityLabel(L("Mise à jour disponible v\(rel.version)", "Update available v\(rel.version)"))
             }
         }
         .font(Theme.mono(10))
@@ -102,11 +114,18 @@ struct StatusBar: View {
         .background(Theme.panel)
     }
 
+    static func formatFreeSpace(_ bytes: Int64, language: AppLanguage = AppLanguage.current) -> String {
+        let resolved = language.resolved
+        let locale = Locale(identifier: resolved == .en ? "en_US" : "fr_FR")
+        let style = ByteCountFormatStyle(style: .file, allowedUnits: .all, spellsOutZero: false, includesActualByteCount: false, locale: locale)
+        let formatted = style.format(bytes)
+        return resolved == .en ? "\(formatted) free" : "\(formatted) libres"
+    }
+
     private var summary: String {
         var parts: [String] = []
         if let free = model.freeSpace {
-            let formatted = ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
-            parts.append(L("\(formatted) libres", "\(formatted) free"))
+            parts.append(Self.formatFreeSpace(free, language: model.language))
         }
         // What the next take writes, which follows the output chosen
         parts.append(model.movieCount == 1 ? L("1 film", "1 movie") : L("\(model.movieCount) films", "\(model.movieCount) movies"))

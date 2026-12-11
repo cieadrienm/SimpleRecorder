@@ -654,4 +654,25 @@ final class TakeTests: XCTestCase {
         XCTAssertEqual(try SoundInfo(take.movies[1].url).frequency(from: 0.2, to: 1.8), 1000, accuracy: 5)
         XCTAssertEqual(try SoundInfo(take.movies[2].url).frequency(from: 0.2, to: 1.8), 2000, accuracy: 10)
     }
+
+    func testSourcesWithCollidingSanitizedTitlesGetDistinctURLsAndRecord() throws {
+        let generated = names("Show", ["Cam/1", "Cam:1", "Cam-1"])
+        XCTAssertEqual(Set(generated.map { $0.lowercased() }).count, 3, "colliding sanitized titles must produce distinct movie names: \(generated)")
+
+        try start(["Cam/1", "Cam:1"], name: "Show")
+        let tex = texture(320, 180)
+        for index in 0..<5 {
+            append(tex, from: 0, at: 100 + Double(index) / 30)
+            append(tex, from: 1, at: 100 + Double(index) / 30)
+        }
+        XCTAssertNil(finish(at: 100.2))
+        XCTAssertEqual(take.movies.count, 2)
+        XCTAssertNotEqual(take.movies[0].url.lastPathComponent.lowercased(), take.movies[1].url.lastPathComponent.lowercased())
+    }
+
+    func testEmptyTakeNameDoesNotProduceHiddenDotMov() {
+        let generated = names("", ["A"])
+        XCTAssertEqual(generated.count, 1)
+        XCTAssertFalse(generated[0].hasPrefix("."), "empty take name must not create a hidden .mov file: \(generated[0])")
+    }
 }

@@ -23,7 +23,7 @@ PRODUCTS=".build/apple/Products/Release"
 
 APP="build/SimpleRecorder.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/fr.lproj" "$APP/Contents/Resources/en.lproj"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Stamped in the bundle's copy only: Resources/Info.plist keeps the placeholders
 sed -i '' -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" "$APP/Contents/Info.plist"
@@ -36,8 +36,8 @@ if grep -q '@VERSION@\|@BUILD@' "$APP/Contents/Info.plist"; then
 fi
 cp Resources/icon.icns "$APP/Contents/Resources/"
 cp -R Resources/Help "$APP/Contents/Resources/Help"
-cp -R Resources/fr.lproj "$APP/Contents/Resources/fr.lproj"
-cp -R Resources/en.lproj "$APP/Contents/Resources/en.lproj"
+cp -R Resources/fr.lproj "$APP/Contents/Resources/"
+cp -R Resources/en.lproj "$APP/Contents/Resources/"
 cp "$PRODUCTS/SimpleRecorder" "$APP/Contents/MacOS/SimpleRecorder"
 cp "$PRODUCTS/simple-recorder-mcp" "$APP/Contents/MacOS/"
 ditto build/Syphon.xcframework/macos-arm64_x86_64/Syphon.framework "$APP/Contents/Frameworks/Syphon.framework"
@@ -101,6 +101,7 @@ if ! sign "$SIGN_HASH" 2>build/codesign.log; then
     sign "-"
 fi
 codesign --verify --deep --strict "$APP"
+codesign --verify --deep --strict "build/Simple Server.app"
 echo "signed: $SIGN_IDENTITY ($SIGN_HASH)" >&2
 
 # NOTARIZE defaults to 1 when signed with Developer ID Application (pass NOTARIZE=0 to skip)

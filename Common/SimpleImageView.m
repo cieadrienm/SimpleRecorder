@@ -103,6 +103,10 @@ fragment float4 imageFragment(Vertex in [[stage_in]], texture2d<float> image [[t
 
     id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
     id<MTLRenderCommandEncoder> encoder = [commandBuffer renderCommandEncoderWithDescriptor:pass];
+    if (commandBuffer == nil || encoder == nil)
+    {
+        return;
+    }
 
     id<MTLTexture> image = self.image;
     NSSize frameSize = self.drawableSize;

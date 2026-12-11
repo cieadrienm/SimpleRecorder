@@ -57,6 +57,7 @@ struct InspectorView: View {
                 .labelsHidden()
                 .frame(maxWidth: .infinity)
                 .disabled(model.isRecording || model.presets.isEmpty)
+                .accessibilityLabel(L("Préréglage actif", "Active preset"))
 
                 Button {
                     if model.isNamingPreset {
@@ -90,6 +91,10 @@ struct InspectorView: View {
                         .onSubmit {
                             model.savePreset(named: model.presetNameDraft)
                         }
+                        .onExitCommand {
+                            model.isNamingPreset = false
+                        }
+                        .accessibilityLabel(L("Nom du préréglage", "Preset name"))
                     Button(L("Enregistrer", "Save")) {
                         model.savePreset(named: model.presetNameDraft)
                     }
@@ -112,6 +117,7 @@ struct InspectorView: View {
                     ForEach(RecorderModel.codecs, id: \.name) { Text($0.title).tag($0.name) }
                 }
                 .labelsHidden()
+                .accessibilityLabel(L("Codec vidéo", "Video codec"))
             }
             row(L("Cadence", "Frame rate")) {
                 Picker("", selection: Binding(get: { model.fps }, set: { model.setFPS($0) })) {
@@ -120,13 +126,17 @@ struct InspectorView: View {
                     }
                 }
                 .labelsHidden()
+                .monospacedDigit()
+                .accessibilityLabel(L("Cadence maximale", "Maximum frame rate"))
             }
             row(L("Débit", "Bitrate")) {
                 HStack(spacing: 6) {
                     TextField(L("Automatique", "Automatic"), value: Binding(get: { model.bitrate == 0 ? nil : model.bitrate }, set: { model.setBitrate($0 ?? 0) }),
                               format: .number)
                         .textFieldStyle(.roundedBorder)
+                        .monospacedDigit()
                         .disabled(!model.codecHasBitrate)
+                        .accessibilityLabel(L("Débit en mégabits par seconde", "Bitrate in megabits per second"))
                     Text("Mbit/s").font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                 }
             }
@@ -142,6 +152,7 @@ struct InspectorView: View {
                 .labelsHidden()
                 .disabled(model.isRecording)
                 .help(L("Le son enregistré : celui du Mac, ou celui de l’une des sources pour le film assemblé", "The sound recorded: the Mac’s, or one of the sources’ for the assembled movie"))
+                .accessibilityLabel(L("Source sonore", "Sound source"))
             }
             if model.soundIsMissing {
                 // The picker's text is cut at this width: the hint says what its entry says
@@ -161,15 +172,21 @@ struct InspectorView: View {
                         Text(L("Personnalisée", "Custom")).tag("custom")
                     }
                     .labelsHidden()
+                    .monospacedDigit()
+                    .accessibilityLabel(L("Taille de l’image assemblée", "Assembled picture size"))
                 }
                 if sizeChoice == "custom" {
                     row("") {
                         HStack(spacing: 4) {
                             TextField(L("Largeur", "Width"), value: Binding(get: { model.width }, set: { model.setSize(width: $0, height: model.height) }), format: .number.grouping(.never))
                                 .textFieldStyle(.roundedBorder)
+                                .monospacedDigit()
+                                .accessibilityLabel(L("Largeur en pixels", "Width in pixels"))
                             Text("\u{00D7}").font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                             TextField(L("Hauteur", "Height"), value: Binding(get: { model.height }, set: { model.setSize(width: model.width, height: $0) }), format: .number.grouping(.never))
                                 .textFieldStyle(.roundedBorder)
+                                .monospacedDigit()
+                                .accessibilityLabel(L("Hauteur en pixels", "Height in pixels"))
                         }
                     }
                 }
@@ -177,6 +194,8 @@ struct InspectorView: View {
                     HStack(spacing: 6) {
                         TextField("0", value: Binding(get: { model.gap }, set: { model.setGap($0) }), format: .number.grouping(.never))
                             .textFieldStyle(.roundedBorder)
+                            .monospacedDigit()
+                            .accessibilityLabel(L("Écart en pixels entre les sources", "Gap in pixels between sources"))
                         Text("pixels").font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                     }
                 }
@@ -190,10 +209,12 @@ struct InspectorView: View {
                         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .help(model.folder)
+                .accessibilityLabel(L("Choisir le dossier de destination", "Choose destination folder"))
             }
             row(L("Nom", "Name")) {
                 TextField(L("Date et heure", "Date and time"), text: Binding(get: { model.name }, set: { model.setName($0) }))
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(L("Nom de base des films", "Base name for movies"))
             }
             Text(namingHint)
                 .font(.system(size: 10)).foregroundStyle(Theme.textFaint)

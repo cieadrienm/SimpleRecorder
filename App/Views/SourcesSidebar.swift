@@ -95,7 +95,7 @@ struct SourceRow: View {
                 .accessibilityLabel(isChosen ? L("Arrêter d’enregistrer \(title)", "Stop recording \(title)") : L("Enregistrer \(title)", "Record \(title)"))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 12)).foregroundStyle(isDimmed ? Theme.textDim : Theme.text).lineLimit(1)
-                Text(detail).font(Theme.mono(10)).foregroundStyle(Theme.textFaint).lineLimit(1)
+                Text(detail).font(Theme.mono(10)).monospacedDigit().foregroundStyle(Theme.textFaint).lineLimit(1)
             }
             if isNDI {
                 Spacer(minLength: 4)

@@ -2108,4 +2108,27 @@ final class RecorderControllerTests: XCTestCase {
         controller.folder = ""
         XCTAssertEqual(controller.folder, initial, "direct setter must ignore empty folder")
     }
+
+    func testInvalidCodecDirectSetterIsRejected() {
+        controller.codec = "hevc"
+        XCTAssertEqual(controller.codec, "hevc")
+        controller.codec = "bogus_codec"
+        XCTAssertEqual(controller.codec, "hevc", "direct codec setter must reject invalid codec names")
+        controller.codec = "ProRes422"
+        XCTAssertEqual(controller.codec, "prores422", "direct codec setter should normalize valid codec names")
+    }
+
+    func testFailedStartPreservesPreviousRecordingFailure() {
+        tickOne()
+        XCTAssertTrue(controller.start())
+        stopAndWait()
+        let priorFailure = controller.recordingError
+        XCTAssertFalse(priorFailure.isEmpty, "previous take failed with no frames")
+
+        // Attempting a new start that fails before a take begins must not wipe the previous take's failure
+        controller.removeSource(atPlace: 1)
+        XCTAssertFalse(controller.start())
+        XCTAssertEqual(controller.recordingError, priorFailure)
+        XCTAssertTrue(controller.error.contains("No source"), controller.error)
+    }
 }

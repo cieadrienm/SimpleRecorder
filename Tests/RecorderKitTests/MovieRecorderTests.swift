@@ -899,4 +899,38 @@ final class MovieRecorderTests: XCTestCase {
         XCTAssertEqual(recorder.soundWritten, written)
         XCTAssertEqual(recorder.soundLeftOut, 0)
     }
+
+    func testSoundJustAboveMaximumWaitingDoesNotUnderflowOrFail() throws {
+        let recorder = MovieRecorder(device: device)
+        let url = folder.appendingPathComponent("boundary-sound.mov")
+        try recorder.startWriting(to: url, settings: soundSettings(width: 320, height: 180), startTime: 100)
+        let texture = makeTexture(width: 320, height: 180)
+        for index in 0..<15 { append(texture, to: recorder, at: 100 + Double(index) / 30) }
+        // 2.00001 s at 100000 Hz => duration 2.00001 > 2.0 + 1e-6, llround(2.0 * 100000) == 200000 < 200001
+        // Also test at low rate where rounding could match frameCount (e.g. rate 100, frameCount 200 -> 2.0s; 201 -> 2.01s)
+        let samples = [Float](repeating: 0.25, count: 96001 * 2)
+        let chunk = try XCTUnwrap(SourceSound(interleavedStereoSamples: samples, frameCount: 96001, sampleRate: 48000))
+        recorder.append(chunk, atTime: 102.0)
+        XCTAssertNil(finish(recorder, at: 102.5))
+        XCTAssertGreaterThan(recorder.soundWritten, 1.9)
+    }
+
+    func testRapidAppendAndFinishCyclesNeverHangOrLeakFinishingState() throws {
+        let recorder = MovieRecorder(device: device)
+        let texture = makeTexture(width: 160, height: 90)
+        for cycle in 0..<10 {
+            let url = folder.appendingPathComponent("cycle-\(cycle).mov")
+            try recorder.startWriting(to: url, settings: settings(width: 160, height: 90), startTime: Double(100 + cycle * 10))
+            let bg = DispatchQueue.global(qos: .userInteractive)
+            let base = Double(100 + cycle * 10)
+            for i in 0..<8 {
+                bg.async {
+                    recorder.append(texture, flipped: false, atTime: base + Double(i) * 0.01)
+                }
+            }
+            usleep(2_000)
+            _ = finish(recorder, at: base + 0.1)
+            XCTAssertFalse(recorder.isRecording)
+        }
+    }
 }

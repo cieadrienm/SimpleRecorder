@@ -33,15 +33,19 @@
 #import <CoreAudio/CATapDescription.h>
 #import <os/lock.h>
 
+static const void * const kComputerSoundQueueKey = &kComputerSoundQueueKey;
+
 @implementation ComputerSound {
     os_unfair_lock _lock;
     void (^_soundHandler)(SourceSound *sound);
     BOOL _active;
     BOOL _heardSound;
+    AudioStreamBasicDescription _format;
     dispatch_queue_t _queue;
     AudioObjectID _tapID;
     AudioObjectID _aggregateDeviceID;
     AudioDeviceIOProcID _ioProcID;
+    AudioObjectPropertyListenerBlock _formatListener;
     BOOL _running;
 }
 
@@ -53,6 +57,7 @@
         _lock = OS_UNFAIR_LOCK_INIT;
         dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
         _queue = dispatch_queue_create("net.am-cb.simple.computer-sound", attr);
+        dispatch_queue_set_specific(_queue, kComputerSoundQueueKey, (void *)kComputerSoundQueueKey, NULL);
         _tapID = kAudioObjectUnknown;
         _aggregateDeviceID = kAudioObjectUnknown;
     }
@@ -132,19 +137,7 @@
                 return nil;
             }
         }
-        float *stereo = malloc(frameCount * 2 * sizeof(float));
-        if (stereo == NULL)
-        {
-            return nil;
-        }
-        for (NSUInteger i = 0; i < frameCount; i++)
-        {
-            stereo[i * 2] = left[i];
-            stereo[i * 2 + 1] = right[i];
-        }
-        SourceSound *sound = [SourceSound soundWithInterleavedStereoSamples:stereo frameCount:frameCount sampleRate:format.mSampleRate];
-        free(stereo);
-        return sound;
+        return [SourceSound soundWithLeftSamples:left rightSamples:right frameCount:frameCount sampleRate:format.mSampleRate];
     }
 
     const AudioBuffer *first = &bufferList->mBuffers[0];
@@ -266,10 +259,52 @@
         os_unfair_lock_lock(&_lock);
         _active = YES;
         _heardSound = NO;
+        _format = format;
         os_unfair_lock_unlock(&_lock);
 
         __weak ComputerSound *weakSelf = self;
         dispatch_queue_t queue = _queue;
+        // Track live output device sample-rate or stream-format changes (e.g. AirPods / USB interface switches)
+        // so MovieRecorder's AVAudioConverter always receives the true sample rate.
+        AudioObjectPropertyListenerBlock formatListener = ^(UInt32 numberAddresses, const AudioObjectPropertyAddress *addresses) {
+            ComputerSound *strongSelf = weakSelf;
+            if (strongSelf == nil)
+            {
+                return;
+            }
+            AudioStreamBasicDescription updated = {0};
+            UInt32 updatedSize = sizeof(updated);
+            AudioObjectPropertyAddress addr = {
+                kAudioDevicePropertyStreamFormat,
+                kAudioObjectPropertyScopeInput,
+                kAudioObjectPropertyElementMain
+            };
+            OSStatus err = AudioObjectGetPropertyData(aggregateID, &addr, 0, NULL, &updatedSize, &updated);
+            if (err != noErr || updated.mSampleRate <= 0.0)
+            {
+                updatedSize = sizeof(updated);
+                AudioObjectPropertyAddress tapAddr = {
+                    kAudioTapPropertyFormat,
+                    kAudioObjectPropertyScopeGlobal,
+                    kAudioObjectPropertyElementMain
+                };
+                err = AudioObjectGetPropertyData(tapID, &tapAddr, 0, NULL, &updatedSize, &updated);
+            }
+            if (err == noErr && isfinite(updated.mSampleRate) && updated.mSampleRate > 0.0)
+            {
+                os_unfair_lock_lock(&strongSelf->_lock);
+                strongSelf->_format = updated;
+                os_unfair_lock_unlock(&strongSelf->_lock);
+            }
+        };
+        AudioObjectPropertyAddress rateAddress = {
+            kAudioDevicePropertyNominalSampleRate,
+            kAudioObjectPropertyScopeGlobal,
+            kAudioObjectPropertyElementMain
+        };
+        AudioObjectAddPropertyListenerBlock(aggregateID, &streamAddress, queue, formatListener);
+        AudioObjectAddPropertyListenerBlock(aggregateID, &rateAddress, queue, formatListener);
+
         AudioDeviceIOProcID ioProcID = NULL;
         // Run on Core Audio's real-time IO thread so copying the hardware buffer never waits for a GCD queue or a lock
         // held by video encoding; the copied piece is then handed to our high-priority serial queue for delivery.
@@ -285,6 +320,7 @@
             BOOL active = strongSelf->_active;
             BOOL heard = strongSelf->_heardSound;
             BOOL hasHandler = strongSelf->_soundHandler != nil;
+            AudioStreamBasicDescription currentFormat = strongSelf->_format;
             os_unfair_lock_unlock(&strongSelf->_lock);
             if (!active || !hasHandler)
             {
@@ -293,7 +329,7 @@
             // Silent buffers before any sound has played (or when macOS has not granted permission yet) are left
             // out: a movie whose track never receives sound has no track at all (D69). Once sound has begun, every
             // buffer is given so that pauses stay in step.
-            SourceSound *sound = [ComputerSound soundFromBufferList:inInputData format:format ignoreIfSilent:!heard];
+            SourceSound *sound = [ComputerSound soundFromBufferList:inInputData format:currentFormat ignoreIfSilent:!heard];
             if (sound == nil)
             {
                 return;
@@ -325,6 +361,8 @@
             os_unfair_lock_lock(&_lock);
             _active = NO;
             os_unfair_lock_unlock(&_lock);
+            AudioObjectRemovePropertyListenerBlock(aggregateID, &streamAddress, queue, formatListener);
+            AudioObjectRemovePropertyListenerBlock(aggregateID, &rateAddress, queue, formatListener);
             if (ioProcID)
             {
                 AudioDeviceDestroyIOProcID(aggregateID, ioProcID);
@@ -337,6 +375,7 @@
         _tapID = tapID;
         _aggregateDeviceID = aggregateID;
         _ioProcID = ioProcID;
+        _formatListener = formatListener;
         _running = YES;
         return YES;
     }
@@ -354,11 +393,31 @@
     _active = NO;
     os_unfair_lock_unlock(&_lock);
 
+    if (_formatListener != nil && _aggregateDeviceID != kAudioObjectUnknown)
+    {
+        AudioObjectPropertyAddress streamAddress = {
+            kAudioDevicePropertyStreamFormat,
+            kAudioObjectPropertyScopeInput,
+            kAudioObjectPropertyElementMain
+        };
+        AudioObjectPropertyAddress rateAddress = {
+            kAudioDevicePropertyNominalSampleRate,
+            kAudioObjectPropertyScopeGlobal,
+            kAudioObjectPropertyElementMain
+        };
+        AudioObjectRemovePropertyListenerBlock(_aggregateDeviceID, &streamAddress, _queue, _formatListener);
+        AudioObjectRemovePropertyListenerBlock(_aggregateDeviceID, &rateAddress, _queue, _formatListener);
+        _formatListener = nil;
+    }
+
     AudioDeviceStop(_aggregateDeviceID, _ioProcID);
     AudioDeviceDestroyIOProcID(_aggregateDeviceID, _ioProcID);
     _ioProcID = NULL;
-    // Nothing is delivered once stop has returned
-    dispatch_sync(_queue, ^{});
+    // Nothing is delivered once stop has returned (guard against re-entrant call from _queue)
+    if (dispatch_get_specific(kComputerSoundQueueKey) == NULL)
+    {
+        dispatch_sync(_queue, ^{});
+    }
     AudioHardwareDestroyAggregateDevice(_aggregateDeviceID);
     _aggregateDeviceID = kAudioObjectUnknown;
     if (@available(macOS 14.2, *))

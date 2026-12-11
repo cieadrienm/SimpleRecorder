@@ -45,6 +45,10 @@ final class ShortcutsWindowController {
         }
     }
 
+    deinit {
+        if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
+    }
+
     private static var windowTitle: String {
         L("Raccourcis clavier", "Keyboard Shortcuts")
     }
@@ -139,11 +143,13 @@ struct ShortcutsView: View {
                     "Remote control: OSC (UDP :9230), OSCQuery (HTTP :9231), and simple-recorder-mcp."
                 ))
                 .font(.system(size: 11))
+                .monospacedDigit()
                 .foregroundStyle(Theme.textFaint)
                 Spacer()
                 if let close {
                     Button("OK", action: close)
                         .keyboardShortcut(.defaultAction)
+                        .accessibilityLabel(L("Fermer les raccourcis clavier", "Close keyboard shortcuts"))
                 }
             }
         }

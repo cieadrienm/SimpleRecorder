@@ -39,8 +39,10 @@ struct TakeBar: View {
                 .help(model.isRecording ? L("Arrêter l’enregistrement et finaliser les films (\u{2318}R)", "Stop recording and finish the movies (\u{2318}R)") : L("Enregistrer les sources choisies (\u{2318}R)", "Record the sources chosen (\u{2318}R)"))
             Text(TimeFormat.clock(model.elapsed))
                 .font(Theme.mono(26, .medium))
+                .monospacedDigit()
                 .foregroundStyle(model.isRecording ? Theme.text : Theme.textDim)
                 .fixedSize()
+                .accessibilityLabel(L("Durée enregistrée : \(TimeFormat.clock(model.elapsed))", "Recorded duration: \(TimeFormat.clock(model.elapsed))"))
             caption
             Spacer(minLength: 4)
             Button {
@@ -81,6 +83,7 @@ struct TakeBar: View {
             .fixedSize()
             .disabled(model.isRecording)
             .help(L("Un film par source, un seul film des sources assemblées, ou les deux", "A movie for each source, one movie of the sources assembled, or both"))
+            .accessibilityLabel(L("Mode de sortie", "Output mode"))
 
             HStack(spacing: 4) {
                 Button {
@@ -170,6 +173,7 @@ struct TakeBar: View {
                 }
             }
             .font(Theme.mono(12))
+            .monospacedDigit()
         }
     }
 }

@@ -621,9 +621,11 @@ static NSError *RecorderError(NSString *description)
         return;
     }
     _framesPending++;
+    // Enter the in-flight group before releasing _lock so finishAtTime: can never observe _recording == NO
+    // and trigger dispatch_group_notify ahead of an accepted frame.
+    dispatch_group_enter(_framesInFlight);
     os_unfair_lock_unlock(&_lock);
 
-    dispatch_group_enter(_framesInFlight);
     dispatch_async(_renderQueue, ^{
         [self drawTexture:texture flipped:flipped forTime:CMTimeMakeWithSeconds(decision.time, kTimescale)];
     });
@@ -870,9 +872,16 @@ static NSError *RecorderError(NSString *description)
     {
         // Longer than may wait: its last seconds are kept. It still arrived when its last sample was made. (Cut
         // here, as it copies, rather than while holding the lock which the frames take.)
-        SourceSound *kept = [sound soundFromFrame:sound.frameCount - (NSUInteger)llround(maximum * sound.sampleRate)];
-        cutOff = sound.duration - kept.duration;
-        sound = kept;
+        NSUInteger keepFrames = (NSUInteger)llround(maximum * sound.sampleRate);
+        if (keepFrames > 0 && sound.frameCount > keepFrames)
+        {
+            SourceSound *kept = [sound soundFromFrame:sound.frameCount - keepFrames];
+            if (kept != nil)
+            {
+                cutOff = sound.duration - kept.duration;
+                sound = kept;
+            }
+        }
     }
     WaitingSound *waiting = [[WaitingSound alloc] init];
     waiting.sound = sound;
@@ -1072,6 +1081,11 @@ static NSError *RecorderError(NSString *description)
         AVAudioFormat *from = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:_soundRate channels:2 interleaved:YES];
         AVAudioFormat *to = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:kSoundRate channels:2 interleaved:YES];
         _converter = [[AVAudioConverter alloc] initFromFormat:from toFormat:to];
+        if (_converter == nil)
+        {
+            NSLog(@"MovieRecorder could not create audio converter from %.0f Hz to %.0f Hz", _soundRate, kSoundRate);
+            return;
+        }
     }
     if (silence > 0)
     {
@@ -1136,6 +1150,10 @@ static NSError *RecorderError(NSString *description)
         if (status == AVAudioConverterOutputStatus_Error)
         {
             NSLog(@"MovieRecorder could not convert sound: %@", error);
+            break;
+        }
+        if (output.frameLength == 0)
+        {
             break;
         }
         [samples appendBytes:output.floatChannelData[0] length:output.frameLength * 2 * sizeof(float)];

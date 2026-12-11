@@ -81,11 +81,13 @@ final class SyphonSource: NSObject, FrameSource {
     }
 
     func stop() {
+        lock.withLock { handler = nil }
         client?.stop()
         client = nil
     }
 
     deinit {
+        lock.withLock { handler = nil }
         client?.stop()
     }
 }
